@@ -74,6 +74,8 @@ twi-pdc = ["dep:embedded-hal-async"]
 # Make the RTT the global Embassy clock at 8192 ticks/s from a 32768 Hz SLCK.
 embassy-time-rtt = ["dep:embassy-time-driver", "dep:embassy-time-queue-utils"]
 
+gpio-async = ["dep:embedded-hal-async"]
+
 # atsam4e
 atsam4e = []
 atsam4e_c = [] # 100-pin
