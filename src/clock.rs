@@ -1001,3 +1001,8 @@ impl ClockController {
         self.slow_clock
     }
 }
+
+#[cfg(feature = "atsam4s")]
+mod wait;
+#[cfg(feature = "atsam4s")]
+pub use wait::{WaitError, WaitFlash, WakeSources};
