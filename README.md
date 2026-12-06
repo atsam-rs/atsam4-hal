@@ -49,6 +49,16 @@ Pass the driver to `embassy_usb::Builder::new`. The board provides the
 executor and any time driver. See the [driver documentation](https://docs.rs/atsam4-hal/latest/atsam4_hal/udp/embassy/)
 for the interrupt binding contract.
 
+On the SAM4E Xplained Pro, use the `atsam4e16e` feature and the board's
+12 MHz crystal to configure the 48 MHz UDP clock. Connect the SAM4E USB
+connector to the host for USB device traffic. The DEBUG USB connector
+provides the EDBG debugger and its virtual serial port.
+
+To exercise the driver on the board, run an Embassy CDC ACM echo with a
+64-byte bulk endpoint. Check that the host enumerates it and reads its
+descriptors, echo binary data across multiple packets, then disconnect
+and reconnect the SAM4E USB cable and repeat the echo.
+
 ### Interrupt-driven TWI with PDC
 
 Enable `twi-pdc` on SAM4S to convert a configured `Twi0` or `Twi1` with
