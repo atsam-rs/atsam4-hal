@@ -530,6 +530,48 @@ macro_rules! pin_sysio {
     };
 }
 
+#[cfg(all(feature = "atsam4s", feature = "gpio-async"))]
+pub mod asynchronous;
+
+macro_rules! async_wait {
+    ($pin:ident, $pin_location:expr) => {
+        #[cfg(all(feature = "atsam4s", feature = "gpio-async"))]
+        impl<MODE> asynchronous::InputLocation for $pin<Input<MODE>> {
+            fn location(&self) -> (asynchronous::Port, u8) {
+                $pin_location(self)
+            }
+        }
+
+        #[cfg(all(feature = "atsam4s", feature = "gpio-async"))]
+        impl<MODE> embedded_hal_async::digital::Wait for $pin<Input<MODE>> {
+            async fn wait_for_high(&mut self) -> Result<(), Self::Error> {
+                asynchronous::wait_for(self, asynchronous::Trigger::High).await;
+                Ok(())
+            }
+
+            async fn wait_for_low(&mut self) -> Result<(), Self::Error> {
+                asynchronous::wait_for(self, asynchronous::Trigger::Low).await;
+                Ok(())
+            }
+
+            async fn wait_for_rising_edge(&mut self) -> Result<(), Self::Error> {
+                asynchronous::wait_for(self, asynchronous::Trigger::Rising).await;
+                Ok(())
+            }
+
+            async fn wait_for_falling_edge(&mut self) -> Result<(), Self::Error> {
+                asynchronous::wait_for(self, asynchronous::Trigger::Falling).await;
+                Ok(())
+            }
+
+            async fn wait_for_any_edge(&mut self) -> Result<(), Self::Error> {
+                asynchronous::wait_for(self, asynchronous::Trigger::EitherEdge).await;
+                Ok(())
+            }
+        }
+    };
+}
+
 macro_rules! digital_v1 {
     ($pin:ident) => {
         impl<MODE> embedded_hal_1::digital::ErrorType for $pin<Input<MODE>> {
@@ -679,6 +721,7 @@ macro_rules! pin {
         }
 
         digital_v1!($PinType);
+        async_wait!($PinType, |_| (asynchronous::Port::$PIO, $i));
 
         impl<MODE> InputPin for $PinType<Input<MODE>> {
             type Error = Infallible;
@@ -897,6 +940,9 @@ macro_rules! pin_generic {
             }
 
             digital_v1!([<$port Generic>]);
+            async_wait!([<$port Generic>], |pin: &[<$port Generic>]<Input<MODE>>| {
+                (asynchronous::Port::$port, pin.i)
+            });
 
             impl<MODE> OutputPin for [<$port Generic>]<Output<MODE>> {
                 type Error = Infallible;
@@ -1418,6 +1464,11 @@ macro_rules! impl_pxx {
             }
 
             digital_v1!(PioX);
+            async_wait!(PioX, |pin: &PioX<Input<MODE>>| {
+                match pin {
+                    $(PioX::$port(pin) => (asynchronous::Port::$port, pin.i)),*
+                }
+            });
 
             impl<MODE> OutputPin for PioX<Output<MODE>> {
                 type Error = Infallible;

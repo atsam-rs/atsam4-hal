@@ -16,6 +16,7 @@ embedded-dma = "0.2.0"
 embedded-hal = { version = "0.2.7", features = ["unproven"] }
 embedded-hal-1 = { package = "embedded-hal", version = "1" }
 embedded-hal-nb = "1"
+embedded-hal-async = { version = "1", optional = true }
 embedded-storage = "0.3.2"
 embassy-usb-driver = { version = "0.2.2", optional = true }
 fugit = { version = "0.3.9", features = ["defmt"] }
@@ -64,6 +65,7 @@ unstable = []
 usb = ["usb-device"]
 embassy = ["embassy-usb"]
 embassy-usb = ["usb", "dep:embassy-usb-driver"]
+gpio-async = ["dep:embedded-hal-async"]
 
 # atsam4e
 atsam4e = []

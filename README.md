@@ -49,6 +49,19 @@ Pass the driver to `embassy_usb::Builder::new`. The board provides the
 executor and any time driver. See the [driver documentation](https://docs.rs/atsam4-hal/latest/atsam4_hal/udp/embassy/)
 for the interrupt binding contract.
 
+### Async GPIO on SAM4S
+
+Enable `gpio-async` for the `embedded_hal_async::digital::Wait` trait on
+typed and erased SAM4S inputs. This provides rising, falling, and either
+edge waits as well as high and low level waits. It can be used for RMK's
+interrupt-driven matrix scan.
+
+Configure the PIO port and bind its interrupt to the matching
+`atsam4_hal::gpio::asynchronous::on_pio*_interrupt()` handler. Then call
+the associated `enable_pio*_interrupt()` before waiting on pins. Use
+the dispatcher as the port's sole reader of PIO interrupt status while
+async waits are active.
+
 Advanced peripheral modes remain outside the current HAL, including
 USART smart-card/IrDA, TWI slave, SDIO/MMC and HSMCI DMA, SSC framed audio,
 PWM synchronization and fault inputs, Wait mode, and the PIO parallel capture
