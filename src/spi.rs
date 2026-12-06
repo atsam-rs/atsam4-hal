@@ -1,4 +1,8 @@
 //! SPI Implementation
+
+#[cfg(feature = "spi-async")]
+pub mod asynchronous;
+
 use crate::clock::{get_master_clock_frequency, Enabled, SpiClock};
 use crate::gpio::{Pa12, Pa13, Pa14, PfA};
 use crate::pac::SPI;
@@ -441,6 +445,15 @@ impl<FRAMESIZE> SpiMaster<FRAMESIZE> {
             self.cs = pcs;
         }
         Ok(())
+    }
+
+    /// Enable or disable detection of another master on NPCS0/NSS.
+    ///
+    /// Disable this on a single-master bus that drives NPCS0 low as a GPIO
+    /// chip select. Otherwise it can be seen as another master and disable SPI.
+    /// Change this setting while the bus is idle, before asserting chip select.
+    pub fn set_mode_fault_detection(&mut self, enabled: bool) {
+        self.spi.mr.modify(|_, w| w.modfdis().bit(!enabled));
     }
 
     /// lastxfer set

@@ -103,6 +103,20 @@ ready check run from SRAM with interrupts masked. If your application
 enables the flash cache, follow the chip's cache maintenance requirements
 after programming or erasing.
 
+### Async SPI with PDC
+
+Enable `spi-async` and configure an eight-bit `SpiMaster<SpiU8>` for fixed
+peripheral select. Route the SPI IRQ to
+`atsam4_hal::spi::asynchronous::on_spi_interrupt()` and convert the configured
+master using `into_pdc_async()`. The driver implements
+`embedded_hal_async::spi::SpiBus<u8>`, including in-place and unequal-length
+transfers. Two private 256-byte buffers allow DMA to continue safely even
+if a future is forgotten. Dropping a pending transfer stops DMA and drains
+the transmitter. Disable mode-fault detection with
+`set_mode_fault_detection(false)` before conversion if you drive NPCS0 as
+GPIO chip select on a single-master bus. Use `flush().await` before
+deasserting GPIO chip select.
+
 ## Async GPIO on SAM4E and SAM4S
 
 Enable `gpio-async` for the `embedded_hal_async::digital::Wait` trait on
