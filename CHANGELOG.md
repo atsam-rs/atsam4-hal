@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.4.0 (2026-12-06)
+
+### Compatibility
+
+- USB now uses `usb-device` 0.3. Use USB classes that support the 0.3 API.
+- Update to `defmt` 1 and add embedded-hal 1.0 and embedded-hal-nb interfaces alongside the existing embedded-hal 0.2 traits.
+
+### Added
+
+- Support for the ATSAM4S16B and ATSAM4S16C.
+- ATSAM4S drivers for USART, SPI slave, TWI master, PWM, RTC, HSMCI SD cards, and DAC with timer-triggered PDC transfers.
+- ATSAM4S analog comparator, CRC, SSC master, reset, supply controller, and backup registers, plus cache control for SAM4SA and SAM4SD.
+- An ATSAM4S 60 MHz master-clock configuration that supports USB and keeps the DAC clock within specification.
+
+### Fixed
+
+- SPI master chip selection and blocking writes, USB reset and suspend handling, and CHIPID decoding across silicon revisions.
+- SysTick delay calculations, UART flush, and access to the static memory controller on 100-pin ATSAM4S devices.
+
 ## 0.3.1 (2023-05-02)
 
 ### New Features
