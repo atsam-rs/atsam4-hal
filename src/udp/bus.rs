@@ -19,7 +19,7 @@ pub const NUM_ENDPOINTS: usize = 8;
 
 pub struct UdpBus {
     udp: Mutex<RefCell<UDP>>,
-    endpoints: [Mutex<RefCell<Endpoint>>; NUM_ENDPOINTS],
+    pub(super) endpoints: [Mutex<RefCell<Endpoint>>; NUM_ENDPOINTS],
     clock: PhantomData<UdpClock<Disabled>>,
     ddm: PhantomData<Pb10<SysFn>>,
     ddp: PhantomData<Pb11<SysFn>>,
@@ -103,7 +103,7 @@ impl UdpBus {
 
     /// Disables each of the endpoints
     /// Also flushes resets/flushes the fifo
-    fn disable(&self) {
+    pub(super) fn disable(&self) {
         // Enable UDP MCK (from MCK)
         self.enable_periph_clk();
 

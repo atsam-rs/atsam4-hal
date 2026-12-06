@@ -30,8 +30,24 @@ crate and board examples live in
 
 The SPI, TWI, digital I/O, delays, PWM and serial drivers expose applicable
 embedded-hal 1.0 or embedded-hal-nb traits alongside the existing
-embedded-hal 0.2 interfaces. USB classes must use the usb-device 0.3 API.
+embedded-hal 0.2 interfaces. The existing `usb` feature exposes the
+usb-device 0.3 API.
 ATSAM4S16B and ATSAM4S16C use the `atsam4s16b` and `atsam4s16c` features.
+
+### Embassy USB device support
+
+Enable `embassy-usb` or the `embassy` alias to use
+`atsam4_hal::udp::embassy::Driver` with Embassy USB 0.6. The driver supports
+full-speed control, bulk, and interrupt transfers. Both USB features can
+be built together. One driver takes ownership of the UDP peripheral at
+runtime.
+
+Give the driver a mutable `State`, the UDP peripheral, the UDP clock, and
+the system-function USB pins. Route the board's UDP interrupt to
+`atsam4_hal::udp::embassy::on_interrupt()` before creating the driver.
+Pass the driver to `embassy_usb::Builder::new`. The board provides the
+executor and any time driver. See the [driver documentation](https://docs.rs/atsam4-hal/latest/atsam4_hal/udp/embassy/)
+for the interrupt binding contract.
 
 Advanced peripheral modes remain outside the current HAL, including
 USART smart-card/IrDA, TWI slave, SDIO/MMC and HSMCI DMA, SSC framed audio,

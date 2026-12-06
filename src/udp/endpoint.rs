@@ -468,6 +468,9 @@ impl Endpoint {
 
         // Clear free tx banks
         self.txbanks_free = if self.dual_bank() { 2 } else { 1 };
+        self.next_bank = NextBank::Bank0;
+        self.next_out_zlp = false;
+        self.stalled = false;
 
         // Setup CSR
         match self.ep_type {

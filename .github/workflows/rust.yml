@@ -47,6 +47,26 @@ jobs:
         if: ${{ contains(matrix.mcu, 'atsam4s') || contains(matrix.mcu, 'atsam4n') }}
         run: cargo check --target thumbv7em-none-eabi --no-default-features --features ${{ matrix.mcu }},usb
 
+  embassy-usb:
+    name: Embassy USB
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - mcu: atsam4s8b
+            target: thumbv7em-none-eabi
+          - mcu: atsam4sd32c
+            target: thumbv7em-none-eabi
+          - mcu: atsam4e16e
+            target: thumbv7em-none-eabihf
+    steps:
+      - uses: actions/checkout@v3
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+          components: clippy
+      - run: cargo clippy --lib --target ${{ matrix.target }} --no-default-features --features ${{ matrix.mcu }},usb,embassy -- -D warnings
+
   build:
     name: Build
     runs-on: ubuntu-latest

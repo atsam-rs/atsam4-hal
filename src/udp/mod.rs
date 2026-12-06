@@ -10,6 +10,9 @@ pub use usb_device;
 mod bus;
 pub use self::bus::UdpBus;
 
+#[cfg(feature = "embassy-usb")]
+pub mod embassy;
+
 mod endpoint;
 pub use self::endpoint::Endpoint;
 
