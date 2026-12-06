@@ -49,6 +49,22 @@ Pass the driver to `embassy_usb::Builder::new`. The board provides the
 executor and any time driver. See the [driver documentation](https://docs.rs/atsam4-hal/latest/atsam4_hal/udp/embassy/)
 for the interrupt binding contract.
 
+### Interrupt-driven TWI with PDC
+
+Enable `twi-pdc` on SAM4S to convert a configured `Twi0` or `Twi1` with
+`into_pdc_async`. Bind the matching interrupt to
+`atsam4_hal::twi::pdc::on_twi0_interrupt()` or `on_twi1_interrupt()`.
+The returned master implements `embedded_hal_async::i2c::I2c` and works
+with Embassy or another async executor. The existing blocking interface
+is also available.
+
+Each controller uses a private 256-byte DMA buffer. Long writes can
+span multiple DMA chunks in a single transaction. Reads through 258
+bytes use DMA for their prefix, with the last two bytes handled by
+software as required by SAM4S. Longer reads use byte interrupts.
+The same transaction shapes as the blocking interface are supported.
+Apply an executor timeout when a device may hold the bus indefinitely.
+
 Advanced peripheral modes remain outside the current HAL, including
 USART smart-card/IrDA, TWI slave, SDIO/MMC and HSMCI DMA, SSC framed audio,
 PWM synchronization and fault inputs, Wait mode, and the PIO parallel capture
