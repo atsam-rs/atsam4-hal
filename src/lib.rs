@@ -86,6 +86,8 @@ pub mod acc;
 pub mod adc;
 #[cfg(feature = "atsam4s")]
 pub mod backup;
+#[cfg(feature = "serial-async")]
+pub mod buffered_serial;
 #[cfg(any(feature = "atsam4sa", feature = "atsam4sd"))]
 pub mod cache;
 pub mod chipid;
