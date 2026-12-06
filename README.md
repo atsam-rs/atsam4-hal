@@ -49,6 +49,19 @@ Pass the driver to `embassy_usb::Builder::new`. The board provides the
 executor and any time driver. See the [driver documentation](https://docs.rs/atsam4-hal/latest/atsam4_hal/udp/embassy/)
 for the interrupt binding contract.
 
+### Embassy time on SAM4S
+
+Enable `embassy-time-rtt` to provide the global Embassy time driver.
+Initialize the board's slow clock, bind the RTT interrupt to
+`atsam4_hal::rtt::embassy_time::on_interrupt()`, and pass the RTT peripheral
+to `atsam4_hal::rtt::embassy_time::init` before spawning timed tasks.
+
+The driver reserves RTT and uses a 16-entry timer queue. A 32.768 kHz
+slow clock gives a timebase of 8192 ticks per second. Use the external
+slow-clock crystal where the board has one and accurate timing matters.
+An application can use USB or TWI async support with a different time
+driver by leaving this feature disabled.
+
 Advanced peripheral modes remain outside the current HAL, including
 USART smart-card/IrDA, TWI slave, SDIO/MMC and HSMCI DMA, SSC framed audio,
 PWM synchronization and fault inputs, Wait mode, and the PIO parallel capture
