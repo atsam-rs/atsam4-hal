@@ -14,6 +14,7 @@ use fugit::HertzU32;
 
 #[cfg(feature = "twi-pdc")]
 pub mod pdc;
+pub mod target;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
