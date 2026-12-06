@@ -98,7 +98,10 @@ persisted big-endian byte layout need to migrate that data.
 
 Use `embassy_embedded_hal::adapter::BlockingAsync::new(efc)` to pass a reserved
 range to code expecting async NOR flash. Programming and erasing still block
-the executor until the controller completes the command.
+the executor until the controller completes the command. The command and
+ready check run from SRAM with interrupts masked. If your application
+enables the flash cache, follow the chip's cache maintenance requirements
+after programming or erasing.
 
 ## Async GPIO on SAM4E and SAM4S
 

@@ -142,12 +142,35 @@ extern "C" {
         flash_addr: *mut u32,
     ) -> u32;
 
-    /// RAM Function alternative to the iap_function
-    /// See 3.2.1.3 on how to use the iap_function (haven't had much success so far on atsam4s).
-    /// <http://ww1.microchip.com/downloads/en/AppNotes/Atmel-42141-SAM-AT02333-Safe-and-Secure-Bootloader-Implementation-for-SAM3-4_Application-Note.pdf>
-    ///
-    /// Returns the status of the transfer
-    fn efc_perform_fcr(efc: *const u32, fcr: u32) -> u32;
+}
+
+// The controller cannot serve flash accesses until FRDY returns. Keep the
+// complete command-and-poll sequence in SRAM, including in debug builds.
+#[cfg(target_arch = "arm")]
+#[inline(never)]
+#[link_section = ".data.ramfunc"]
+unsafe fn efc_perform_fcr(efc: *const u32, command: u32) -> u32 {
+    let status: u32;
+    unsafe {
+        core::arch::asm!(
+            "str {command}, [{efc}, #4]",
+            "2:",
+            "ldr {status}, [{efc}, #8]",
+            "tst {status}, #1",
+            "beq 2b",
+            "dsb",
+            efc = in(reg) efc,
+            command = in(reg) command,
+            status = out(reg) status,
+            options(nostack),
+        );
+    }
+    status
+}
+
+#[cfg(not(target_arch = "arm"))]
+unsafe fn efc_perform_fcr(_efc: *const u32, _command: u32) -> u32 {
+    unreachable!("EEFC commands require an ATSAM4 target")
 }
 
 /// Interface to an EFC instance
@@ -569,7 +592,6 @@ impl Efc {
     /// Perform the given command and wait until its completion (or an error).
     ///
     /// NOTE: Unique ID commands are not supported, use efc_perform_read_sequence.
-    /// NOTE: This function uses the IAP function (which is contained in ROM)
     fn efc_perform_command(
         &self,
         bank: u8,
@@ -587,16 +609,14 @@ impl Efc {
         self.efc_fcr_command(bank, command, argument)
     }
 
-    /// Convenience function to handle the IAP function
-    ///
-    /// NOTE: This function uses a RAM function written in C.
+    /// Run a flash command with interrupts masked until the controller is ready.
     fn efc_fcr_command(
         &self,
         bank: u8,
         command: efc::fcr::FCMD_AW,
         argument: u16,
     ) -> Result<(), EfcError> {
-        // Build command for efc_perform_fcr (or possibly the iap_function)
+        // Combine the write key, command argument, and opcode.
         let fcr_cmd: u32 = ((efc::fcr::FKEY_AW::PASSWD as u32) << 24)
             | ((argument as u32) << 8)
             | (command as u32);
@@ -631,7 +651,6 @@ impl Efc {
         } else if status & (1 << 3) != 0 {
             Err(EfcError::FlashError)
         } else {
-            // Success (though the write may not have fully finished if bit 0 is not set)
             Ok(())
         }
     }
