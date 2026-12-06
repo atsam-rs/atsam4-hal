@@ -4,6 +4,8 @@
 //! with polled single-block reads and writes. The board supplies external
 //! pull-ups on CMD and DAT lines and handles card detection and write protect.
 
+pub mod asynchronous;
+
 use crate::{
     clock::{Enabled, HsmciClock},
     gpio::{Pa26, Pa27, Pa28, Pa29, Pa30, Pa31, PfC},
