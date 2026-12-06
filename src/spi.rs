@@ -1,4 +1,8 @@
 //! SPI Implementation
+
+#[cfg(feature = "spi-async")]
+pub mod asynchronous;
+
 use crate::clock::{get_master_clock_frequency, Enabled, SpiClock};
 use crate::gpio::{Pa12, Pa13, Pa14, PfA};
 use crate::pac::SPI;

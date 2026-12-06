@@ -70,6 +70,7 @@ embassy-usb = ["usb", "dep:embassy-usb-driver"]
 
 # Interrupt-driven SAM4E and SAM4S I²C with PDC bulk transfers.
 twi-pdc = ["dep:embedded-hal-async"]
+spi-async = ["dep:embedded-hal-async"]
 
 # Make the RTT the global Embassy clock at 8192 ticks/s from a 32768 Hz SLCK.
 embassy-time-rtt = ["dep:embassy-time-driver", "dep:embassy-time-queue-utils"]
