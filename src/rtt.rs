@@ -1,3 +1,6 @@
+#[cfg(all(feature = "atsam4s", feature = "embassy-time-rtt"))]
+pub mod embassy_time;
+
 use crate::hal::timer::{CountDown, Periodic};
 use crate::pac::RTT;
 use fugit::{ExtU32, TimerDurationU32 as TimerDuration};

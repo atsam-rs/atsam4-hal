@@ -65,6 +65,19 @@ software as required by SAM4S. Longer reads use byte interrupts.
 The same transaction shapes as the blocking interface are supported.
 Apply an executor timeout when a device may hold the bus indefinitely.
 
+### Embassy time on SAM4S
+
+Enable `embassy-time-rtt` to provide the global Embassy time driver.
+Initialize the board's slow clock, bind the RTT interrupt to
+`atsam4_hal::rtt::embassy_time::on_interrupt()`, and pass the RTT peripheral
+to `atsam4_hal::rtt::embassy_time::init` before spawning timed tasks.
+
+The driver reserves RTT and uses a 16-entry timer queue. A 32.768 kHz
+slow clock gives a timebase of 8192 ticks per second. Use the external
+slow-clock crystal where the board has one and accurate timing matters.
+An application can use USB or TWI async support with a different time
+driver by leaving this feature disabled.
+
 Advanced peripheral modes remain outside the current HAL, including
 USART smart-card/IrDA, TWI slave, SDIO/MMC and HSMCI DMA, SSC framed audio,
 PWM synchronization and fault inputs, Wait mode, and the PIO parallel capture
