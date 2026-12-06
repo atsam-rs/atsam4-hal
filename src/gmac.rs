@@ -21,12 +21,13 @@ const TX_WRAP: u32 = 1 << 30;
 const TX_LAST: u32 = 1 << 15;
 const TX_ERRORS: u32 = 0xf << 26;
 const MANAGEMENT: u32 = 1 << 4;
-const NETWORK_ENABLED: u32 = MANAGEMENT | (1 << 2) | (1 << 3);
+const RECEIVE_ENABLED: u32 = MANAGEMENT | (1 << 2);
+const NETWORK_ENABLED: u32 = RECEIVE_ENABLED | (1 << 3);
 
 #[repr(C, align(8))]
 struct Memory {
     rx_descriptors: [[u32; 2]; RX_COUNT],
-    tx_descriptor: [u32; 2],
+    tx_descriptors: [[u32; 2]; 2],
     rx: [[u8; BUFFER_BYTES]; RX_COUNT],
     tx: [u8; BUFFER_BYTES],
 }
@@ -38,7 +39,7 @@ struct Buffers(UnsafeCell<Memory>);
 unsafe impl Sync for Buffers {}
 static BUFFERS: Buffers = Buffers(UnsafeCell::new(Memory {
     rx_descriptors: [[0; 2]; RX_COUNT],
-    tx_descriptor: [0; 2],
+    tx_descriptors: [[0; 2]; 2],
     rx: [[0; BUFFER_BYTES]; RX_COUNT],
     tx: [0; BUFFER_BYTES],
 }));
@@ -135,7 +136,7 @@ impl<P> Gmac<P> {
                 .write_with_zero(|w| w.rfcs().set_bit().maxfs().set_bit().clk().bits(divider));
             peripheral
                 .dcfgr
-                .write_with_zero(|w| w.drbs().bits((BUFFER_BYTES / 64) as u8));
+                .write_with_zero(|w| w.fbldo().incr4().drbs().bits((BUFFER_BYTES / 64) as u8));
             peripheral
                 .sab1
                 .write_with_zero(|w| w.bits(u32::from_le_bytes(mac[..4].try_into().unwrap())));
@@ -152,8 +153,11 @@ impl<P> Gmac<P> {
                 let wrap = if index == RX_COUNT - 1 { RX_WRAP } else { 0 };
                 write_volatile(desc, [address | wrap, 0]);
             }
-            let tx = ptr::addr_of_mut!((*mem).tx_descriptor);
-            write_volatile(tx, [ptr::addr_of_mut!((*mem).tx) as u32, TX_USED | TX_WRAP]);
+            let tx = ptr::addr_of_mut!((*mem).tx_descriptors).cast::<[u32; 2]>();
+            write_volatile(tx, [ptr::addr_of_mut!((*mem).tx) as u32, TX_USED]);
+            // The DMA can prefetch descriptors before it reports completion.
+            // A permanently used entry stops it from reading the frame twice.
+            write_volatile(tx.add(1), [0, TX_USED | TX_WRAP]);
             publish();
             peripheral.rbqb.write_with_zero(|w| w.bits(rx_list as u32));
             peripheral.tbqb.write_with_zero(|w| w.bits(tx as u32));
@@ -257,22 +261,34 @@ impl<P> Gmac<P> {
         if !(14..=1518).contains(&frame.len()) {
             return Err(nb::Error::Other(Error::InvalidFrame));
         }
+        // Wait for DMA to stop at the used descriptor after the frame.
+        if self.peripheral.tsr.read().txgo().bit_is_set() {
+            return Err(nb::Error::WouldBlock);
+        }
         let mem = BUFFERS.0.get();
-        let desc = unsafe { ptr::addr_of_mut!((*mem).tx_descriptor).cast::<u32>().add(1) };
+        let desc = unsafe {
+            ptr::addr_of_mut!((*mem).tx_descriptors)
+                .cast::<u32>()
+                .add(1)
+        };
         let status = unsafe { read_volatile(desc) };
         if status & TX_USED == 0 {
             return Err(nb::Error::WouldBlock);
         }
         acquire();
         if status & TX_ERRORS != 0 {
-            unsafe { write_volatile(desc, TX_USED | TX_WRAP) };
+            unsafe { write_volatile(desc, TX_USED) };
             return Err(nb::Error::Other(Error::Transmit));
         }
         let destination = unsafe { ptr::addr_of_mut!((*mem).tx).cast::<u8>() };
         unsafe { ptr::copy_nonoverlapping(frame.as_ptr(), destination, frame.len()) };
         publish();
         unsafe {
-            write_volatile(desc, TX_WRAP | TX_LAST | frame.len() as u32);
+            // Disabling TX rewinds the queue to its base. Keep RX and MDIO on.
+            self.peripheral
+                .ncr
+                .write_with_zero(|w| w.bits(RECEIVE_ENABLED));
+            write_volatile(desc, TX_LAST | frame.len() as u32);
             cortex_m::asm::dmb();
             self.peripheral
                 .ncr
