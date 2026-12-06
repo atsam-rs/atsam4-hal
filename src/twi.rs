@@ -12,6 +12,9 @@ use crate::{
 use embedded_hal_1::i2c::{ErrorKind, NoAcknowledgeSource, Operation};
 use fugit::HertzU32;
 
+#[cfg(feature = "twi-pdc")]
+pub mod pdc;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
     InvalidFrequency,
@@ -120,6 +123,64 @@ mod instance {
     instance!(TWI0, TWI1);
 }
 
+struct Transaction {
+    writes: usize,
+    reads: usize,
+    internal_address: u32,
+}
+
+impl Transaction {
+    fn parse(address: u8, operations: &[Operation<'_>]) -> Result<Self, Error> {
+        if address > 0x7f {
+            return Err(Error::InvalidAddress);
+        }
+        let mut writes = 0usize;
+        let mut reads = 0usize;
+        let mut internal_address = 0;
+        for operation in operations {
+            match operation {
+                Operation::Write(data) if !data.is_empty() => {
+                    if reads != 0 {
+                        return Err(Error::UnsupportedTransaction);
+                    }
+                    for &byte in data.iter().take(3usize.saturating_sub(writes)) {
+                        internal_address = (internal_address << 8) | u32::from(byte);
+                    }
+                    writes = writes
+                        .checked_add(data.len())
+                        .ok_or(Error::UnsupportedTransaction)?;
+                }
+                Operation::Read(data) => {
+                    reads = reads
+                        .checked_add(data.len())
+                        .ok_or(Error::UnsupportedTransaction)?;
+                }
+                _ => {}
+            }
+        }
+        if reads != 0 && writes > 3 {
+            return Err(Error::UnsupportedTransaction);
+        }
+        Ok(Self {
+            writes,
+            reads,
+            internal_address,
+        })
+    }
+}
+
+fn transfer_error(status: u32) -> Option<Error> {
+    if status & ARBLST != 0 {
+        Some(Error::ArbitrationLost)
+    } else if status & NACK != 0 {
+        Some(Error::Nack)
+    } else if status & OVRE != 0 {
+        Some(Error::Overrun)
+    } else {
+        None
+    }
+}
+
 impl<T: instance::Instance, P> Twi<T, P> {
     fn initialize(peripheral: T, pins: P, clock: u32, baud: HertzU32) -> Result<Self, Error> {
         let this = Self {
@@ -147,14 +208,8 @@ impl<T: instance::Instance, P> Twi<T, P> {
     fn wait(&self, ready: u32) -> Result<(), Error> {
         for _ in 0..100_000 {
             let status = self.peripheral.status();
-            if status & ARBLST != 0 {
-                return Err(Error::ArbitrationLost);
-            }
-            if status & NACK != 0 {
-                return Err(Error::Nack);
-            }
-            if status & OVRE != 0 {
-                return Err(Error::Overrun);
+            if let Some(error) = transfer_error(status) {
+                return Err(error);
             }
             if status & ready != 0 {
                 return Ok(());
@@ -164,35 +219,13 @@ impl<T: instance::Instance, P> Twi<T, P> {
     }
 
     fn run(&mut self, address: u8, operations: &mut [Operation<'_>]) -> Result<(), Error> {
-        if address > 0x7f {
-            return Err(Error::InvalidAddress);
-        }
-        // Empty operations transfer no bytes. Validate the direction changes
-        // and prefix length before taking control of the bus.
-        let mut prefix = 0;
-        let mut internal_address = 0;
-        let mut reads = 0;
-        for operation in operations.iter() {
-            match operation {
-                Operation::Write(data) if !data.is_empty() => {
-                    if reads != 0 {
-                        return Err(Error::UnsupportedTransaction);
-                    }
-                    prefix += data.len();
-                    for byte in data.iter().take(3) {
-                        internal_address = (internal_address << 8) | u32::from(*byte);
-                    }
-                }
-                Operation::Read(data) => reads += data.len(),
-                _ => {}
-            }
-        }
-
-        if reads == 0 && prefix == 0 {
+        let Transaction {
+            writes,
+            mut reads,
+            internal_address,
+        } = Transaction::parse(address, operations)?;
+        if reads == 0 && writes == 0 {
             return Ok(());
-        }
-        if reads != 0 && prefix > 3 {
-            return Err(Error::UnsupportedTransaction);
         }
 
         let twi = &self.peripheral;
@@ -212,7 +245,7 @@ impl<T: instance::Instance, P> Twi<T, P> {
                 twi.control(STOP);
             } else {
                 twi.internal_address(internal_address);
-                twi.mode(address | (1 << 12) | ((prefix as u32) << 8));
+                twi.mode(address | (1 << 12) | ((writes as u32) << 8));
                 twi.control(START | if reads == 1 { STOP } else { 0 });
                 for operation in operations {
                     if let Operation::Read(data) = operation {

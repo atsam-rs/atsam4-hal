@@ -49,6 +49,35 @@ Pass the driver to `embassy_usb::Builder::new`. The board provides the
 executor and any time driver. See the [driver documentation](https://docs.rs/atsam4-hal/latest/atsam4_hal/udp/embassy/)
 for the interrupt binding contract.
 
+### Interrupt-driven TWI with PDC
+
+Enable `twi-pdc` on SAM4S to convert a configured `Twi0` or `Twi1` with
+`into_pdc_async`. Bind the matching interrupt to
+`atsam4_hal::twi::pdc::on_twi0_interrupt()` or `on_twi1_interrupt()`.
+The returned master implements `embedded_hal_async::i2c::I2c` and works
+with Embassy or another async executor. The existing blocking interface
+is also available.
+
+Each controller uses a private 256-byte DMA buffer. Long writes can
+span multiple DMA chunks in a single transaction. Reads through 258
+bytes use DMA for their prefix, with the last two bytes handled by
+software as required by SAM4S. Longer reads use byte interrupts.
+The same transaction shapes as the blocking interface are supported.
+Apply an executor timeout when a device may hold the bus indefinitely.
+
+### Embassy time on SAM4S
+
+Enable `embassy-time-rtt` to provide the global Embassy time driver.
+Initialize the board's slow clock, bind the RTT interrupt to
+`atsam4_hal::rtt::embassy_time::on_interrupt()`, and pass the RTT peripheral
+to `atsam4_hal::rtt::embassy_time::init` before spawning timed tasks.
+
+The driver reserves RTT and uses a 16-entry timer queue. A 32.768 kHz
+slow clock gives a timebase of 8192 ticks per second. Use the external
+slow-clock crystal where the board has one and accurate timing matters.
+An application can use USB or TWI async support with a different time
+driver by leaving this feature disabled.
+
 ### Async GPIO on SAM4S
 
 Enable `gpio-async` for the `embedded_hal_async::digital::Wait` trait on
