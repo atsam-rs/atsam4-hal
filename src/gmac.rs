@@ -50,6 +50,7 @@ pub enum Error {
     InvalidFrame,
     BufferTooSmall,
     PhyTimeout,
+    LinkDown,
     Transmit,
 }
 
@@ -131,7 +132,7 @@ impl<P> Gmac<P> {
             peripheral.ur.write_with_zero(|w| w.mii().set_bit());
             peripheral
                 .ncfgr
-                .write_with_zero(|w| w.rfcs().set_bit().clk().bits(divider));
+                .write_with_zero(|w| w.rfcs().set_bit().maxfs().set_bit().clk().bits(divider));
             peripheral
                 .dcfgr
                 .write_with_zero(|w| w.drbs().bits((BUFFER_BYTES / 64) as u8));
@@ -207,6 +208,12 @@ impl<P> Gmac<P> {
         };
     }
 
+    /// Stop sending and receiving frames while keeping MDIO available.
+    /// Call after pending transmissions have completed.
+    pub fn clear_link(&mut self) {
+        unsafe { self.peripheral.ncr.write_with_zero(|w| w.bits(MANAGEMENT)) };
+    }
+
     /// Copy the next received frame, excluding FCS.
     pub fn receive(&mut self, output: &mut [u8]) -> nb::Result<usize, Error> {
         let mem = BUFFERS.0.get();
@@ -244,6 +251,9 @@ impl<P> Gmac<P> {
 
     /// Queue a frame without its FCS. MAC hardware supplies padding and FCS.
     pub fn transmit(&mut self, frame: &[u8]) -> nb::Result<(), Error> {
+        if self.peripheral.ncr.read().txen().bit_is_clear() {
+            return Err(nb::Error::Other(Error::LinkDown));
+        }
         if !(14..=1518).contains(&frame.len()) {
             return Err(nb::Error::Other(Error::InvalidFrame));
         }
