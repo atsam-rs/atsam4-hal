@@ -1,3 +1,7 @@
+#[cfg(feature = "atsam4s")]
+pub mod capture;
+#[cfg(feature = "atsam4s")]
+pub mod quadrature;
 use crate::hal::timer::{CountDown, Periodic};
 use crate::BorrowUnchecked;
 use core::marker::PhantomData;
