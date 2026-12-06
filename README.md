@@ -65,7 +65,7 @@ software as required by SAM4S. Longer reads use byte interrupts.
 The same transaction shapes as the blocking interface are supported.
 Apply an executor timeout when a device may hold the bus indefinitely.
 
-### Embassy time on SAM4S
+### Embassy time on SAM4E and SAM4S
 
 Enable `embassy-time-rtt` to provide the global Embassy time driver.
 Initialize the board's slow clock, bind the RTT interrupt to

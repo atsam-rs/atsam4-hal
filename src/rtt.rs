@@ -1,4 +1,7 @@
-#[cfg(all(feature = "atsam4s", feature = "embassy-time-rtt"))]
+#[cfg(all(
+    any(feature = "atsam4e", feature = "atsam4s"),
+    feature = "embassy-time-rtt"
+))]
 pub mod embassy_time;
 
 use crate::hal::timer::{CountDown, Periodic};
