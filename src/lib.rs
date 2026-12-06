@@ -92,6 +92,8 @@ pub mod backup;
 pub mod buffered_serial;
 #[cfg(any(feature = "atsam4sa", feature = "atsam4sd"))]
 pub mod cache;
+#[cfg(feature = "atsam4e")]
+pub mod can;
 pub mod chipid;
 pub mod clock;
 #[cfg(feature = "atsam4s")]
