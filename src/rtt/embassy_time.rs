@@ -1,4 +1,4 @@
-//! Global Embassy time driver for the SAM4S Real-time Timer.
+//! Global Embassy time driver for the SAM4E and SAM4S Real-time Timer.
 //!
 //! Enable `embassy-time-rtt` and call [`init`] before starting timed tasks.
 //! It reserves RTT and uses a 16-entry timer queue. A 32.768 kHz slow clock
