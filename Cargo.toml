@@ -18,6 +18,7 @@ embedded-hal-1 = { package = "embedded-hal", version = "1" }
 embedded-hal-nb = "1"
 embedded-storage = "0.3.2"
 embassy-usb-driver = { version = "0.2.2", optional = true }
+embedded-hal-async = { version = "1", optional = true }
 embassy-time-driver = { version = "0.2.2", features = ["tick-hz-8_192"], optional = true }
 embassy-time-queue-utils = { version = "0.3", optional = true }
 fugit = { version = "0.3.9", features = ["defmt"] }
@@ -66,6 +67,9 @@ unstable = []
 usb = ["usb-device"]
 embassy = ["embassy-usb"]
 embassy-usb = ["usb", "dep:embassy-usb-driver"]
+
+# Interrupt-driven SAM4S I²C with PDC bulk transfers.
+twi-pdc = ["dep:embedded-hal-async"]
 
 # Make the RTT the global Embassy clock at 8192 ticks/s from a 32768 Hz SLCK.
 embassy-time-rtt = ["dep:embassy-time-driver", "dep:embassy-time-queue-utils"]
