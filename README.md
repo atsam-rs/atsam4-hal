@@ -78,10 +78,10 @@ slow-clock crystal where the board has one and accurate timing matters.
 An application can use USB or TWI async support with a different time
 driver by leaving this feature disabled.
 
-### Async GPIO on SAM4S
+### Async GPIO on SAM4E and SAM4S
 
 Enable `gpio-async` for the `embedded_hal_async::digital::Wait` trait on
-typed and erased SAM4S inputs. This provides rising, falling, and either
+typed and erased SAM4E and SAM4S inputs. This provides rising, falling, and either
 edge waits as well as high and low level waits. It can be used for RMK's
 interrupt-driven matrix scan.
 

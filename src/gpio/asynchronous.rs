@@ -1,4 +1,4 @@
-//! Interrupt-backed GPIO waits on SAM4S.
+//! Interrupt-backed GPIO waits on SAM4E and SAM4S.
 //!
 //! Configure the pins with `Ports` first. For each port used by an async
 //! input, bind the PIO interrupt to the corresponding `on_pio*_interrupt`
@@ -17,8 +17,12 @@ use cortex_m::{
     peripheral::NVIC,
 };
 
-#[cfg(feature = "atsam4s_c")]
+#[cfg(any(feature = "atsam4s_c", feature = "atsam4e_e"))]
 use crate::pac::PIOC;
+#[cfg(feature = "atsam4e")]
+use crate::pac::PIOD;
+#[cfg(feature = "atsam4e_e")]
+use crate::pac::PIOE;
 use crate::pac::{Interrupt, PIOA, PIOB};
 
 pub(super) trait InputLocation {
@@ -30,8 +34,12 @@ pub(super) trait InputLocation {
 pub(super) enum Port {
     PIOA,
     PIOB,
-    #[cfg(feature = "atsam4s_c")]
+    #[cfg(any(feature = "atsam4s_c", feature = "atsam4e_e"))]
     PIOC,
+    #[cfg(feature = "atsam4e")]
+    PIOD,
+    #[cfg(feature = "atsam4e_e")]
+    PIOE,
 }
 
 #[derive(Clone, Copy)]
@@ -74,8 +82,12 @@ impl State {
 
 static A: Mutex<RefCell<State>> = Mutex::new(RefCell::new(State::new()));
 static B: Mutex<RefCell<State>> = Mutex::new(RefCell::new(State::new()));
-#[cfg(feature = "atsam4s_c")]
+#[cfg(any(feature = "atsam4s_c", feature = "atsam4e_e"))]
 static C: Mutex<RefCell<State>> = Mutex::new(RefCell::new(State::new()));
+#[cfg(feature = "atsam4e")]
+static D: Mutex<RefCell<State>> = Mutex::new(RefCell::new(State::new()));
+#[cfg(feature = "atsam4e_e")]
+static E: Mutex<RefCell<State>> = Mutex::new(RefCell::new(State::new()));
 
 macro_rules! registers {
     ($port:expr, |$pio:ident| $body:expr) => {
@@ -88,9 +100,19 @@ macro_rules! registers {
                 let $pio = unsafe { &*PIOB::ptr() };
                 $body
             }
-            #[cfg(feature = "atsam4s_c")]
+            #[cfg(any(feature = "atsam4s_c", feature = "atsam4e_e"))]
             Port::PIOC => {
                 let $pio = unsafe { &*PIOC::ptr() };
+                $body
+            }
+            #[cfg(feature = "atsam4e")]
+            Port::PIOD => {
+                let $pio = unsafe { &*PIOD::ptr() };
+                $body
+            }
+            #[cfg(feature = "atsam4e_e")]
+            Port::PIOE => {
+                let $pio = unsafe { &*PIOE::ptr() };
                 $body
             }
         }
@@ -102,8 +124,12 @@ impl Port {
         match self {
             Self::PIOA => &A,
             Self::PIOB => &B,
-            #[cfg(feature = "atsam4s_c")]
+            #[cfg(any(feature = "atsam4s_c", feature = "atsam4e_e"))]
             Self::PIOC => &C,
+            #[cfg(feature = "atsam4e")]
+            Self::PIOD => &D,
+            #[cfg(feature = "atsam4e_e")]
+            Self::PIOE => &E,
         }
     }
 
@@ -182,8 +208,12 @@ macro_rules! handler {
 
 handler!(on_pioa_interrupt, enable_pioa_interrupt, PIOA);
 handler!(on_piob_interrupt, enable_piob_interrupt, PIOB);
-#[cfg(feature = "atsam4s_c")]
+#[cfg(any(feature = "atsam4s_c", feature = "atsam4e_e"))]
 handler!(on_pioc_interrupt, enable_pioc_interrupt, PIOC);
+#[cfg(feature = "atsam4e")]
+handler!(on_piod_interrupt, enable_piod_interrupt, PIOD);
+#[cfg(feature = "atsam4e_e")]
+handler!(on_pioe_interrupt, enable_pioe_interrupt, PIOE);
 
 struct WaitGuard {
     port: Port,
