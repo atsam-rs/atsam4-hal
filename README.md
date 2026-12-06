@@ -10,6 +10,35 @@ This repository holds the Hardware Abstraction Layer Crate for the Microchip/Atm
 
 NOTE: This crate is still under active development.   Currently only the ATSAM4E, ATSAM4N and ATSAM4S are supported.
 
+## SAM4S support
+
+Select one chip feature and disable the default ATSAM4E feature for SAM4S
+builds. Use the `thumbv7em-none-eabi` target. The ATSAM4SD32C board support
+crate and board examples live in
+[`sam_xplained/sam4s_xplained_pro`](https://github.com/atsam-rs/sam_xplained/tree/master/sam4s_xplained_pro).
+
+| Peripheral | HAL support |
+| --- | --- |
+| [USART #23](https://github.com/atsam-rs/atsam4-hal/issues/23) | Asynchronous serial, configurable framing, fractional baud divisor and local loopback |
+| [SPI #25](https://github.com/atsam-rs/atsam4-hal/issues/25) | Master and slave, four direct master selects, fixed and variable selection, decoded selects and existing master PDC support |
+| [TWI #26](https://github.com/atsam-rs/atsam4-hal/issues/26) | 7-bit I²C master on both controllers. Hardware repeated START uses a write prefix of up to three bytes followed by a read |
+| [PWM #27](https://github.com/atsam-rs/atsam4-hal/issues/27) | Four channels, high/low and complementary outputs, MCK prescaling, shared clocks A/B and buffered duty updates |
+| [RTC #28](https://github.com/atsam-rs/atsam4-hal/issues/28) | 24-hour Gregorian date/time and configurable alarms |
+| [HSMCI #31](https://github.com/atsam-rs/atsam4-hal/issues/31) | Native SD 2.0 memory cards with single-block reads and writes in 1-bit or 4-bit mode |
+| [DACC #51](https://github.com/atsam-rs/atsam4-hal/issues/51) | 12-bit DAC, free-running or timer/PWM-triggered conversion, and tagged PDC transfers |
+| Other SAM4S blocks | Analog comparator, backup registers, Backup mode wake sources, reset status, CRC, cache control on SAM4SA/SD, and clocked SSC master |
+
+The SPI, TWI, digital I/O, delays, PWM and serial drivers expose applicable
+embedded-hal 1.0 or embedded-hal-nb traits alongside the existing
+embedded-hal 0.2 interfaces. USB classes must use the usb-device 0.3 API.
+ATSAM4S16B and ATSAM4S16C use the `atsam4s16b` and `atsam4s16c` features.
+
+Advanced peripheral modes remain outside the current HAL, including
+USART smart-card/IrDA, TWI slave, SDIO/MMC and HSMCI DMA, SSC framed audio,
+PWM synchronization and fault inputs, Wait mode, and the PIO parallel capture
+controller. The [SAM4S datasheet](https://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-11100-32-bit%20Cortex-M4-Microcontroller-SAM4S_Datasheet.pdf)
+has the register and pin mappings for those modes.
+
 ## License
 
 - Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE) or

@@ -176,10 +176,13 @@ impl ChipSelectSettings {
 
         // Calculate baud divider
         // (f_periph + baud - 1) / baud
-        let scbr = ((pclk.raw() + baud.raw() - 1) / baud.raw()) as u8;
-        if scbr < 1 {
-            panic!("scbr must be greater than 0: {}", scbr);
-        }
+        assert!(baud.raw() != 0, "SPI baud rate must be nonzero");
+        let scbr = pclk.raw().div_ceil(baud.raw());
+        assert!(
+            (1..=255).contains(&scbr),
+            "SPI clock divisor is out of range: {scbr}"
+        );
+        let scbr = scbr as u8;
 
         ChipSelectSettings {
             mode,
@@ -340,7 +343,11 @@ impl<FRAMESIZE> SpiMaster<FRAMESIZE> {
             miso: PhantomData,
             mosi: PhantomData,
             spck: PhantomData,
-            cs: 0,           // Default to NPCS0
+            cs: if matches!(psm, PeripheralSelectMode::ChipSelectDecode) {
+                0
+            } else {
+                0xe
+            }, // Default to NPCS0
             lastxfer: false, // Reset to false on each call to send()
             framesize: PhantomData,
         }
@@ -414,36 +421,24 @@ impl<FRAMESIZE> SpiMaster<FRAMESIZE> {
     /// Works around limitations in the embedded-hal trait
     /// Valid cs:
     ///  0 -> 3 (as long as NPCS0..3 are configured)
-    ///  0 -> 15 (uses NPCS0..3 as the input to a 4 to 16 mux), pcsdec must be enabled
+    ///  0 -> 14 (uses NPCS0..3 as decoder inputs), pcsdec must be enabled
     pub fn cs_select(&mut self, cs: u8) -> Result<(), Error> {
-        // Map cs to id
-        let pcs_id = match cs {
-            0 => 0b0000, // xxx0 => NPCS[3:0] = 1110
-            1 => 0b0001, // xx01 => NPCS[3:0] = 1101
-            2 => 0b0011, // x011 => NPCS[3:0] = 1011
-            3 => 0b0111, // 0111 => NPCS[3:0] = 0111
-            _ => 0b1111, // Forbidden
-        };
-
-        // Fixed mode
-        if self.spi.mr.read().ps().bit_is_clear() {
-            self.spi.mr.modify(|_, w| unsafe { w.pcs().bits(pcs_id) });
-
-        // Variable Mode
-        } else {
-            // Check for pcsdec
-            if self.spi.mr.read().pcsdec().bit_is_set() {
-                if cs > 15 {
-                    return Err(Error::InvalidCs(cs));
-                }
-                self.cs = cs;
-            } else {
-                if cs > 3 {
-                    return Err(Error::InvalidCs(cs));
-                }
-                // Map cs to id
-                self.cs = pcs_id;
+        let mode = self.spi.mr.read();
+        let pcs = if mode.pcsdec().bit() {
+            if cs > 14 {
+                return Err(Error::InvalidCs(cs));
             }
+            cs
+        } else {
+            if cs > 3 {
+                return Err(Error::InvalidCs(cs));
+            }
+            0xf ^ (1 << cs)
+        };
+        if mode.ps().bit_is_clear() {
+            self.spi.mr.modify(|_, w| unsafe { w.pcs().bits(pcs) });
+        } else {
+            self.cs = pcs;
         }
         Ok(())
     }
@@ -454,12 +449,10 @@ impl<FRAMESIZE> SpiMaster<FRAMESIZE> {
     /// Variable Mode
     ///  Use to set lastxfer for the next call to send()
     pub fn lastxfer(&mut self, lastxfer: bool) {
-        // Fixed mode
         if self.spi.mr.read().ps().bit_is_clear() {
-            unsafe {
-                self.spi.cr.write_with_zero(|w| w.lastxfer().set_bit());
+            if lastxfer {
+                unsafe { self.spi.cr.write_with_zero(|w| w.lastxfer().set_bit()) };
             }
-        // Variable Mode
         } else {
             self.lastxfer = lastxfer;
         }
@@ -525,29 +518,10 @@ impl<FRAMESIZE> SpiMaster<FRAMESIZE> {
     }
 }
 
-/// Used to convert from variable pcs to cs
-/// See (33.8.4)
-/// <https://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-11100-32-bit%20Cortex-M4-Microcontroller-SAM4S_Datasheet.pdf>
-fn variable_pcs_to_cs(pcs: u8) -> Result<u8, Error> {
-    // CS0
-    if (pcs & 0x1) == 0 {
-        Ok(0)
-    } else if (pcs & 0x2) == 0 {
-        Ok(1)
-    } else if (pcs & 0x4) == 0 {
-        Ok(2)
-    } else if (pcs & 0x8) == 0 {
-        Ok(3)
-    } else {
-        Err(Error::InvalidCs(0xF))
-    }
-}
-
 impl<FRAMESIZE> spi::FullDuplex<FRAMESIZE> for SpiMaster<FRAMESIZE>
 where
     FRAMESIZE: Copy + From<SpiU16>,
     SpiU16: From<FRAMESIZE> + From<SpiU8>,
-    u8: From<FRAMESIZE>,
 {
     type Error = Error;
 
@@ -571,9 +545,8 @@ where
             let rdr = self.spi.rdr.read();
 
             // In variable mode, verify pcs is what we expect
-            if self.spi.mr.read().ps().bit_is_set()
-                && variable_pcs_to_cs(rdr.pcs().bits())? != self.cs
-            {
+            let mode = self.spi.mr.read();
+            if mode.ps().bit() && mode.wdrbt().bit() && rdr.pcs().bits() != self.cs {
                 nb::Error::Other(Error::UnexpectedPcs(rdr.rd().bits(), rdr.pcs().bits()))
             } else {
                 return Ok(SpiU16(rdr.rd().bits()).into());
@@ -620,7 +593,6 @@ impl<FRAMESIZE> crate::hal::blocking::spi::transfer::Default<FRAMESIZE> for SpiM
 where
     FRAMESIZE: Copy + From<SpiU16>,
     SpiU16: From<FRAMESIZE> + From<SpiU8>,
-    u8: From<FRAMESIZE>,
 {
 }
 
@@ -677,24 +649,13 @@ where
                     .bit(self.lastxfer)
             });
         }
+        self.lastxfer = false;
     }
 
     fn spi_write(&mut self, words: &[FRAMESIZE]) -> Result<(), Error> {
-        if let Some(word) = words.iter().next() {
-            let sr = self.spi.sr.read();
-            if sr.tdre().bit_is_set() {
-                // Fixed Mode
-                if self.spi.mr.read().ps().bit_is_clear() {
-                    self.write_fixed_data_reg(*word);
-
-                // Variable Mode
-                } else {
-                    self.write_variable_data_reg(*word);
-                }
-                if sr.modf().bit_is_set() {
-                    return Err(Error::ModeFault);
-                }
-            }
+        for &word in words {
+            nb::block!(spi::FullDuplex::send(self, word))?;
+            nb::block!(spi::FullDuplex::read(self))?;
         }
         Ok(())
     }
@@ -1012,3 +973,175 @@ macro_rules! spi_pdc {
 spi_pdc! { Fixed, u8 }
 spi_pdc! { Fixed, u16 }
 spi_pdc! { Variable, u32 }
+
+/// SPI slave pins in MISO, MOSI, SCK, and NPCS0 order.
+#[cfg(feature = "atsam4s")]
+pub type SpiSlavePins = (Pa12<PfA>, Pa13<PfA>, Pa14<PfA>, crate::gpio::Pa11<PfA>);
+
+/// SAM4S SPI peripheral in slave mode. The external controller drives NPCS0
+/// and SCK. Queue the first transmit word before the controller asserts NPCS0.
+#[cfg(feature = "atsam4s")]
+pub struct SpiSlave {
+    spi: SPI,
+    pins: SpiSlavePins,
+}
+
+#[cfg(feature = "atsam4s")]
+impl SpiSlave {
+    pub fn new(
+        spi: SPI,
+        _clock: SpiClock<Enabled>,
+        pins: SpiSlavePins,
+        mode: spi::Mode,
+        width: BitWidth,
+    ) -> Self {
+        unsafe {
+            spi.cr.write_with_zero(|w| w.spidis().set_bit());
+            spi.cr.write_with_zero(|w| w.swrst().set_bit());
+            spi.wpmr
+                .write_with_zero(|w| w.wpkey().bits(0x535049).wpen().clear_bit());
+            spi.mr.write_with_zero(|w| w.mstr().clear_bit());
+            spi.csr[0].write_with_zero(|w| {
+                w.cpol()
+                    .bit(mode.polarity == spi::Polarity::IdleHigh)
+                    .ncpha()
+                    .bit(mode.phase == spi::Phase::CaptureOnFirstTransition)
+                    .bits_()
+                    .bits(width as u8)
+            });
+            spi.cr.write_with_zero(|w| w.spien().set_bit());
+        }
+        Self { spi, pins }
+    }
+
+    pub fn release(self) -> (SPI, SpiSlavePins) {
+        unsafe { self.spi.cr.write_with_zero(|w| w.spidis().set_bit()) };
+        (self.spi, self.pins)
+    }
+
+    fn status(&mut self) -> nb::Result<crate::pac::spi::sr::R, Error> {
+        let status = self.spi.sr.read();
+        if status.ovres().bit() {
+            Err(nb::Error::Other(Error::Overrun))
+        } else if status.undes().bit() {
+            Err(nb::Error::Other(Error::Underrun))
+        } else if !status.spiens().bit() {
+            Err(nb::Error::Other(Error::SpiDisabled))
+        } else {
+            Ok(status)
+        }
+    }
+}
+
+#[cfg(feature = "atsam4s")]
+impl spi::FullDuplex<u16> for SpiSlave {
+    type Error = Error;
+
+    fn read(&mut self) -> nb::Result<u16, Error> {
+        if !self.status()?.rdrf().bit() {
+            return Err(nb::Error::WouldBlock);
+        }
+        Ok(self.spi.rdr.read().rd().bits())
+    }
+
+    fn send(&mut self, word: u16) -> nb::Result<(), Error> {
+        if !self.status()?.tdre().bit() {
+            return Err(nb::Error::WouldBlock);
+        }
+        unsafe { self.spi.tdr.write_with_zero(|w| w.td().bits(word)) };
+        Ok(())
+    }
+}
+
+impl embedded_hal_1::spi::Error for Error {
+    fn kind(&self) -> embedded_hal_1::spi::ErrorKind {
+        use embedded_hal_1::spi::ErrorKind;
+        match self {
+            Self::Overrun => ErrorKind::Overrun,
+            Self::ModeFault => ErrorKind::ModeFault,
+            _ => ErrorKind::Other,
+        }
+    }
+}
+
+impl<F> embedded_hal_1::spi::ErrorType for SpiMaster<F> {
+    type Error = Error;
+}
+
+impl<F> SpiMaster<F>
+where
+    F: Copy + From<SpiU16>,
+    SpiU16: From<F>,
+{
+    fn exchange(&mut self, word: F) -> Result<F, Error> {
+        nb::block!(spi::FullDuplex::send(self, word))?;
+        nb::block!(spi::FullDuplex::read(self))
+    }
+}
+
+// For GPIO-managed SPI devices, leave the hardware NPCS pin unmuxed.
+macro_rules! spi_bus {
+    ($raw:ty, $frame:ty) => {
+        impl embedded_hal_nb::spi::FullDuplex<$raw> for SpiMaster<$frame> {
+            fn read(&mut self) -> nb::Result<$raw, Error> {
+                spi::FullDuplex::read(self).map(Into::into)
+            }
+
+            fn write(&mut self, word: $raw) -> nb::Result<(), Error> {
+                spi::FullDuplex::send(self, word.into())
+            }
+        }
+
+        impl embedded_hal_1::spi::SpiBus<$raw> for SpiMaster<$frame> {
+            fn read(&mut self, words: &mut [$raw]) -> Result<(), Error> {
+                for word in words {
+                    *word = self.exchange((0 as $raw).into())?.into();
+                }
+                Ok(())
+            }
+
+            fn write(&mut self, words: &[$raw]) -> Result<(), Error> {
+                for &word in words {
+                    self.exchange(word.into())?;
+                }
+                Ok(())
+            }
+
+            fn transfer(&mut self, read: &mut [$raw], write: &[$raw]) -> Result<(), Error> {
+                for (index, entry) in read.iter_mut().enumerate() {
+                    let word = write.get(index).copied().unwrap_or(0);
+                    *entry = self.exchange(word.into())?.into();
+                }
+                for &word in write.iter().skip(read.len()) {
+                    self.exchange(word.into())?;
+                }
+                Ok(())
+            }
+
+            fn transfer_in_place(&mut self, words: &mut [$raw]) -> Result<(), Error> {
+                for word in words {
+                    *word = self.exchange((*word).into())?.into();
+                }
+                Ok(())
+            }
+
+            fn flush(&mut self) -> Result<(), Error> {
+                loop {
+                    let status = self.spi.sr.read();
+                    if status.modf().bit() {
+                        return Err(Error::ModeFault);
+                    }
+                    if !status.spiens().bit() {
+                        return Err(Error::SpiDisabled);
+                    }
+                    if status.txempty().bit() {
+                        return Ok(());
+                    }
+                }
+            }
+        }
+    };
+}
+
+spi_bus!(u8, SpiU8);
+spi_bus!(u16, SpiU16);

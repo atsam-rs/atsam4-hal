@@ -237,10 +237,10 @@ impl<CLK, const CH: u8, const FREQ: u32> CountDown for TimerCounterChannel<$TC, 
 
         // atsam4e supports 32-bits clock timers
         #[cfg(feature = "atsam4e")]
-        let max_counter = u32::max_value();
+        let max_counter = u32::MAX;
         // atsam4n and atsam4s support 16-bit clock timers
         #[cfg(any(feature = "atsam4n", feature = "atsam4s"))]
-        let max_counter: u32 = u16::max_value() as u32;
+        let max_counter: u32 = u16::MAX as u32;
 
         // Compute cycles
         let cycles = freq / rate;
@@ -328,8 +328,7 @@ impl<const TIMER_HZ: u32> DwtTimer<TIMER_HZ> {
 
         interrupt::free(|_| {
             // Safety: These static mut variables are accessed in an interrupt free section.
-            let (overflows, last_cnt) =
-                unsafe { (addr_of_mut!(DWT_OVERFLOWS), addr_of_mut!(OLD_DWT)) };
+            let (overflows, last_cnt) = (addr_of_mut!(DWT_OVERFLOWS), addr_of_mut!(OLD_DWT));
 
             let cyccnt = DWT::cycle_count();
 

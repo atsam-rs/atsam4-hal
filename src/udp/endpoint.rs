@@ -154,6 +154,7 @@ fn csr_clear(index: u8) {
 /// - stallsent
 /// - rxsetup
 /// - txcomp
+///
 /// It's not sufficient to use a reset value as other bits (such as epeds), must not change
 /// from the set value.
 /// This is a convenience function to handle setting of these bits.
@@ -276,7 +277,7 @@ impl Endpoint {
                 }
             }
             EndpointType::Interrupt => {}
-            EndpointType::Isochronous => {
+            EndpointType::Isochronous { .. } => {
                 // Must have dual banks for isochronous support
                 if !self.dual_bank() {
                     return Err(usb_device::UsbError::Unsupported);
@@ -491,7 +492,7 @@ impl Endpoint {
                     eptype_int_out(self.index);
                 }
             },
-            EndpointType::Isochronous => match self.ep_dir {
+            EndpointType::Isochronous { .. } => match self.ep_dir {
                 UsbDirection::In => {
                     eptype_iso_in(self.index);
                 }
@@ -609,7 +610,7 @@ impl Endpoint {
                         };
                     }
                 }
-                EndpointType::Bulk | EndpointType::Interrupt | EndpointType::Isochronous => {
+                EndpointType::Bulk | EndpointType::Interrupt | EndpointType::Isochronous { .. } => {
                     // RXOUT: Full packet received
                     let ep_out = if csr.rx_data_bk0().bit() || csr.rx_data_bk1().bit() {
                         defmt::trace!(

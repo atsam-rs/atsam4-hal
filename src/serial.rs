@@ -46,6 +46,12 @@ pub enum Error {
     // omitted: other error variants
 }
 
+impl embedded_hal_nb::serial::Error for Error {
+    fn kind(&self) -> embedded_hal_nb::serial::ErrorKind {
+        embedded_hal_nb::serial::ErrorKind::Overrun
+    }
+}
+
 macro_rules! uarts {
     (
         $($PortType:ident: (
@@ -177,8 +183,31 @@ macro_rules! uarts {
                     }
 
                     fn flush(&mut self) -> nb::Result<(), Error> {
-                        // No data available yet
-                        Err(nb::Error::WouldBlock)
+                        if self.uart.sr.read().txempty().bit() {
+                            Ok(())
+                        } else {
+                            Err(nb::Error::WouldBlock)
+                        }
+                    }
+                }
+
+                impl embedded_hal_nb::serial::ErrorType for $PortType {
+                    type Error = Error;
+                }
+
+                impl embedded_hal_nb::serial::Read<u8> for $PortType {
+                    fn read(&mut self) -> nb::Result<u8, Error> {
+                        Read::read(self)
+                    }
+                }
+
+                impl embedded_hal_nb::serial::Write<u8> for $PortType {
+                    fn write(&mut self, byte: u8) -> nb::Result<(), Error> {
+                        Write::write(self, byte)
+                    }
+
+                    fn flush(&mut self) -> nb::Result<(), Error> {
+                        Write::flush(self)
                     }
                 }
             )+

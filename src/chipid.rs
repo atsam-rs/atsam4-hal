@@ -175,7 +175,7 @@ impl ChipId {
     }
 
     fn decode_family_and_model(chip_id: &CHIPID) -> (Option<Family>, Option<Model>) {
-        match chip_id.cidr.read().bits() {
+        match chip_id.cidr.read().bits() & !0x1f {
             0x288B_07E0 => (Some(Family::AtSam4s), Some(Model::AtSam4s2a)),
             0x289B_07E0 => (Some(Family::AtSam4s), Some(Model::AtSam4s2b)),
             0x28AB_07E0 => (Some(Family::AtSam4s), Some(Model::AtSam4s2c)),
