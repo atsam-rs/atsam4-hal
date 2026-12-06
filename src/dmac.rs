@@ -79,6 +79,9 @@ impl Dmac {
     ///
     /// The method waits until the controller no longer accesses either
     /// buffer. On hardware bus error the destination may be partly updated.
+    /// Use internal SRAM or a configured external SRAM region for buffers.
+    /// The SAM4E bus matrix does not provide a DMA path to internal flash.
+    /// Copy flash-resident data into SRAM before submitting it to DMA.
     pub fn copy(&mut self, channel: u8, source: &[u8], dest: &mut [u8]) -> Result<(), Error> {
         if channel >= 4 {
             return Err(Error::InvalidChannel);
