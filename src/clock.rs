@@ -135,6 +135,10 @@ fn setup_main_clock(pmc: &PMC, main_clock: MainClock) -> Hertz {
         }
         #[cfg(feature = "atsam4e")]
         MainClock::Crystal12Mhz => {
+            // A bootloader may leave MCK on PLLA. Use the slow clock while
+            // changing the main oscillator and reconfiguring PLLA.
+            pmc.pmc_mckr.modify(|_, w| unsafe { w.css().bits(0) });
+            wait_for_master_clock_ready(pmc);
             switch_main_clock_to_external_12mhz(pmc);
 
             #[cfg(feature = "usb")]
@@ -322,6 +326,10 @@ fn switch_main_clock_to_external_12mhz(pmc: &PMC) {
     // Then we wait for the selection to be done by checking PMC_SR_MOSCSELS in PMC_SR.
     change_main_clock_to_crystal(pmc);
     wait_for_main_clock_ready(pmc);
+
+    // Keep the RC oscillator running until the crystal is selected.
+    pmc.ckgr_mor
+        .modify(|_, w| w.key().passwd().moscrcen().clear_bit());
 }
 
 fn activate_crystal_oscillator(pmc: &PMC) {
@@ -358,10 +366,8 @@ fn wait_for_main_crystal_ready(pmc: &PMC) {
 }
 
 fn change_main_clock_to_crystal(pmc: &PMC) {
-    // Switch to fast crystal
-    // Disable RC oscillator
     pmc.ckgr_mor
-        .modify(|_, w| w.key().passwd().moscrcen().clear_bit().moscsel().set_bit());
+        .modify(|_, w| w.key().passwd().moscsel().set_bit());
 }
 
 #[cfg(not(feature = "atsam4n"))]

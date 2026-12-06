@@ -57,6 +57,12 @@ jobs:
             target: thumbv7em-none-eabi
           - mcu: atsam4sd32c
             target: thumbv7em-none-eabi
+          - mcu: atsam4e8c
+            target: thumbv7em-none-eabihf
+          - mcu: atsam4e8e
+            target: thumbv7em-none-eabihf
+          - mcu: atsam4e16c
+            target: thumbv7em-none-eabihf
           - mcu: atsam4e16e
             target: thumbv7em-none-eabihf
     steps:
