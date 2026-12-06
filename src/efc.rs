@@ -89,7 +89,12 @@ const FLASH_PARAMS: FlashParameters = FlashParameters {
     flash0_size: 0x0080000,
 };
 
-#[cfg(any(feature = "atsam4sa16b", feature = "atsam4sa16c"))]
+#[cfg(any(
+    feature = "atsam4s16b",
+    feature = "atsam4s16c",
+    feature = "atsam4sa16b",
+    feature = "atsam4sa16c"
+))]
 const FLASH_PARAMS: FlashParameters = FlashParameters {
     gpnvm_num_max: 2,
     flash0_addr: 0x00400000,
@@ -144,7 +149,7 @@ extern "C" {
 /// - Must be done using 32-bit (or higher) boundaries
 /// - 8 or 16-bit boundaries must be filled with 0xFF (full 32-bits must be written to the buffer)
 /// - See Section 19.4.3.2
-/// <https://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-11158-32-bit%20Cortex-M4-Microcontroller-SAM4N16-SAM4N8_Datasheet.pdf>
+///   <https://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-11158-32-bit%20Cortex-M4-Microcontroller-SAM4N16-SAM4N8_Datasheet.pdf>
 ///
 /// Example memory.x configuration (atsam4s8b)
 /// ```
@@ -230,7 +235,7 @@ impl Efc {
     }
 
     /// Consumes `self` and returns back the raw peripheral and associated storage
-    #[cfg(any(feature = "atsam4e", feature = "atsam4n", feature = "atsam4s_"))]
+    #[cfg(not(feature = "atsam4sd"))]
     pub fn free(self) -> (EFC, &'static mut [u32]) {
         (self.efc, self.storage)
     }
@@ -699,7 +704,7 @@ impl ReadNorFlash for Efc {
         let bytes_len = bytes.len();
         let read_len = bytes_len + (Self::READ_SIZE - (bytes_len % Self::READ_SIZE));
         let target_offset = offset + read_len;
-        if offset % Self::READ_SIZE == 0 && target_offset <= self.capacity() {
+        if offset.is_multiple_of(Self::READ_SIZE) && target_offset <= self.capacity() {
             self.wait_ready();
             let last_offset = target_offset - Self::READ_SIZE;
             for offset in (offset..last_offset).step_by(Self::READ_SIZE) {
@@ -763,8 +768,9 @@ impl NorFlash for Efc {
     ///   - Sector 1   (8192)
     ///   - Sector 2  (49152)
     ///   - Sector 3+ (65536)
-    ///   See 2.3.1 for more details
-    ///   <http://ww1.microchip.com/downloads/en/Appnotes/Atmel-42218-EEPROM-Emulation-Using-Internal-Flash-SAM4_AT4066_AP-Note.pdf>
+    ///
+    /// See 2.3.1 for more details
+    /// <http://ww1.microchip.com/downloads/en/Appnotes/Atmel-42218-EEPROM-Emulation-Using-Internal-Flash-SAM4_AT4066_AP-Note.pdf>
     /// All pages                 - For a flash bank (for chips with dual bank flashes)
     ///
     /// If your chip has two banks, you must call erase twice to erase both banks.
@@ -809,7 +815,9 @@ impl NorFlash for Efc {
 
         // Flash must be a multiple of self::ERASE_SIZE
         // TODO: Optimization: 8 kB sectors can have a smaller erase size
-        if from % Self::ERASE_SIZE as u32 != 0 || to % Self::ERASE_SIZE as u32 != 0 {
+        if !from.is_multiple_of(Self::ERASE_SIZE as u32)
+            || !to.is_multiple_of(Self::ERASE_SIZE as u32)
+        {
             return Err(EfcError::NotWithinFlashPageBoundsError);
         }
 
@@ -841,7 +849,7 @@ impl NorFlash for Efc {
     fn write(&mut self, offset: u32, bytes: &[u8]) -> Result<(), Self::Error> {
         // Make sure write is aligned
         let offset = offset as usize;
-        if offset % Self::WRITE_SIZE == 0 && bytes.len() % Self::WRITE_SIZE == 0 {
+        if offset.is_multiple_of(Self::WRITE_SIZE) && bytes.len().is_multiple_of(Self::WRITE_SIZE) {
             // Check to make sure we're not trying to write over the size of one bank
             if bytes.len() + offset > FLASH_PARAMS.flash0_size as usize {
                 return Err(EfcError::AddressBoundsError);

@@ -1,0 +1,20 @@
+[package]
+name = "sam4s-xplained-pro-examples"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+atsam4-hal = { path = "../..", default-features = false, features = ["atsam4sd32c", "usb"] }
+cortex-m = "0.7.10"
+cortex-m-rt = { version = "0.7.7", features = ["set-vtor"] }
+embedded-hal = "1"
+embedded-hal-nb = "1"
+fugit = "0.3.9"
+nb = "1"
+paste = "1"
+usb-device = "0.3.3"
+usbd-serial = "0.2.2"
+
+[features]
+ram = []

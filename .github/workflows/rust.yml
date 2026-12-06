@@ -17,7 +17,7 @@ jobs:
           # atsam4s
           atsam4s2a, atsam4s2b, atsam4s2c,
           atsam4s4a, atsam4s4b, atsam4s4c,
-          atsam4s8b, atsam4s8c,
+          atsam4s8b, atsam4s8c, atsam4s16b, atsam4s16c,
           atsam4sa16b, atsam4sa16c,
           atsam4sd16b, atsam4sd16c,
           atsam4sd32b, atsam4sd32c,

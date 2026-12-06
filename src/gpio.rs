@@ -530,6 +530,48 @@ macro_rules! pin_sysio {
     };
 }
 
+macro_rules! digital_v1 {
+    ($pin:ident) => {
+        impl<MODE> embedded_hal_1::digital::ErrorType for $pin<Input<MODE>> {
+            type Error = Infallible;
+        }
+
+        impl<MODE> embedded_hal_1::digital::InputPin for $pin<Input<MODE>> {
+            fn is_high(&mut self) -> Result<bool, Self::Error> {
+                InputPin::is_high(self)
+            }
+
+            fn is_low(&mut self) -> Result<bool, Self::Error> {
+                InputPin::is_low(self)
+            }
+        }
+
+        impl<MODE> embedded_hal_1::digital::ErrorType for $pin<Output<MODE>> {
+            type Error = Infallible;
+        }
+
+        impl<MODE> embedded_hal_1::digital::OutputPin for $pin<Output<MODE>> {
+            fn set_high(&mut self) -> Result<(), Self::Error> {
+                OutputPin::set_high(self)
+            }
+
+            fn set_low(&mut self) -> Result<(), Self::Error> {
+                OutputPin::set_low(self)
+            }
+        }
+
+        impl<MODE> embedded_hal_1::digital::StatefulOutputPin for $pin<Output<MODE>> {
+            fn is_set_high(&mut self) -> Result<bool, Self::Error> {
+                StatefulOutputPin::is_set_high(self)
+            }
+
+            fn is_set_low(&mut self) -> Result<bool, Self::Error> {
+                StatefulOutputPin::is_set_low(self)
+            }
+        }
+    };
+}
+
 macro_rules! pin {
     (
         $PinType:ident,
@@ -635,6 +677,8 @@ macro_rules! pin {
                 unsafe { self.idr().write_with_zero(|w| w.bits(1 << $i)) };
             }
         }
+
+        digital_v1!($PinType);
 
         impl<MODE> InputPin for $PinType<Input<MODE>> {
             type Error = Infallible;
@@ -851,6 +895,8 @@ macro_rules! pin_generic {
                     PioX::$port(self)
                 }
             }
+
+            digital_v1!([<$port Generic>]);
 
             impl<MODE> OutputPin for [<$port Generic>]<Output<MODE>> {
                 type Error = Infallible;
@@ -1344,7 +1390,7 @@ macro_rules! define_pin_map {
         impl $Type {
             /// Returns the pins for the device
             paste! {
-                pub fn new(ports: Ports, matrix: &MATRIX) -> Self {
+                pub fn new(ports: Ports, matrix: &$crate::pac::MATRIX) -> Self {
                     let pins = ports.split();
                     // Create local pins with the correct type so we can put them into the
                     // pin structure below.
@@ -1370,6 +1416,8 @@ macro_rules! impl_pxx {
                     $port([<$port Generic>]<MODE>)
                 ),*
             }
+
+            digital_v1!(PioX);
 
             impl<MODE> OutputPin for PioX<Output<MODE>> {
                 type Error = Infallible;

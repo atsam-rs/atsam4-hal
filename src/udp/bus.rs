@@ -72,7 +72,7 @@ impl UdpBus {
     fn disable_pll_clk(&self) {
         unsafe {
             // Disable UDPCK (from PLL)
-            PMC::borrow_unchecked(|pmc| pmc.pmc_scer.write_with_zero(|w| w.udp().clear_bit()));
+            PMC::borrow_unchecked(|pmc| pmc.pmc_scdr.write_with_zero(|w| w.udp().set_bit()));
         }
 
         // Disable PLLB (atsam4s only)
@@ -109,8 +109,8 @@ impl UdpBus {
 
         cortex_m::interrupt::free(|cs| {
             // Disable endpoints
-            for i in 0..NUM_ENDPOINTS {
-                self.endpoints[i].borrow(cs).borrow_mut().disable();
+            for endpoint in &self.endpoints {
+                endpoint.borrow(cs).borrow_mut().disable();
             }
 
             // Disable Transceiver (TXDIS)
@@ -155,9 +155,10 @@ impl UdpBus {
                 .modify(|_, w| w.puon().set_bit());
 
             // Enable allocated endpoints
-            for i in 0..NUM_ENDPOINTS {
-                self.endpoints[i].borrow(cs).borrow_mut().clear_fifo();
-                self.endpoints[i].borrow(cs).borrow_mut().enable();
+            for endpoint in &self.endpoints {
+                let endpoint = endpoint.borrow(cs).borrow();
+                endpoint.clear_fifo();
+                endpoint.enable();
             }
         });
     }
@@ -239,8 +240,8 @@ impl UsbBus for UdpBus {
                     // endpoint specs for each one.
                     // Only Control OUT endpoints are allocated, Control Endpoints are shared between
                     // IN and OUT (allocated a Control IN endpoint is a no-op).
-                    for i in 0..NUM_ENDPOINTS {
-                        match self.endpoints[i].borrow(cs).borrow_mut().alloc(
+                    for endpoint in &self.endpoints {
+                        match endpoint.borrow(cs).borrow_mut().alloc(
                             ep_type,
                             ep_dir,
                             max_packet_size,
@@ -318,9 +319,9 @@ impl UsbBus for UdpBus {
         });
 
         // Reset endpoints
-        for i in 0..NUM_ENDPOINTS {
+        for endpoint in &self.endpoints {
             cortex_m::interrupt::free(|cs| {
-                self.endpoints[i].borrow(cs).borrow_mut().reset();
+                endpoint.borrow(cs).borrow_mut().reset();
             });
         }
 
@@ -467,6 +468,21 @@ impl UsbBus for UdpBus {
         // Read interrupt status
         let isr = cortex_m::interrupt::free(|cs| self.udp.borrow(cs).borrow().isr.read());
 
+        // Check for bus reset interrupt
+        if isr.endbusres().bit() {
+            // Clear End of BUS Reset
+            cortex_m::interrupt::free(|cs| unsafe {
+                self.udp
+                    .borrow(cs)
+                    .borrow()
+                    .icr
+                    .write_with_zero(|w| w.endbusres().set_bit());
+            });
+
+            defmt::warn!("{} UdpBus::poll() -> Reset", frm_num());
+            return PollResult::Reset;
+        }
+
         // Process SOF interrupt
         if imr.sofint().bit() && isr.sofint().bit() {
             cortex_m::interrupt::free(|cs| {
@@ -481,20 +497,20 @@ impl UsbBus for UdpBus {
 
                 // Check for sof_eop (Start of Frame End of Packet) errors
                 if self.udp.borrow(cs).borrow().frm_num.read().frm_err().bit() {
-                    *self.sof_errors.borrow(cs).borrow_mut() += 1;
+                    let mut count = self.sof_errors.borrow(cs).borrow_mut();
+                    *count = count.wrapping_add(1);
                 }
             });
-            return PollResult::None;
         }
 
         // Process endpoints - Return as soon as a pending operation is found
         let mut ep_out_result = 0;
         let mut ep_in_complete_result = 0;
         let mut ep_setup_result = 0;
-        for i in 0..NUM_ENDPOINTS {
+        for (i, endpoint) in self.endpoints.iter().enumerate() {
             let result = cortex_m::interrupt::free(|cs| {
                 // Continue onto the next endpoint if no events found
-                self.endpoints[i].borrow(cs).borrow_mut().poll()
+                endpoint.borrow(cs).borrow_mut().poll()
             });
             // Accumulate status from each endpoint
             if let PollResult::Data {
@@ -537,12 +553,7 @@ impl UsbBus for UdpBus {
 
                     // Disable wakeup/resume interrputs
                     self.udp.borrow(cs).borrow().idr.write_with_zero(|w| {
-                        w.wakeup()
-                            .clear_bit()
-                            .rxrsm()
-                            .clear_bit()
-                            .extrsm()
-                            .clear_bit()
+                        w.wakeup().set_bit().rxrsm().set_bit().extrsm().set_bit()
                     });
 
                     // Ack suspend just in case (we're enabling it)
@@ -581,7 +592,7 @@ impl UsbBus for UdpBus {
                         .borrow(cs)
                         .borrow()
                         .idr
-                        .write_with_zero(|w| w.rxsusp().clear_bit());
+                        .write_with_zero(|w| w.rxsusp().set_bit());
 
                     // Enable Resume/External Resume/Wake up interrupts
                     self.udp.borrow(cs).borrow().ier.write_with_zero(|w| {
@@ -592,21 +603,6 @@ impl UsbBus for UdpBus {
 
             defmt::info!("{} UdpBus::poll() -> Suspend", frm_num());
             return PollResult::Suspend;
-        }
-
-        // Check for bus reset interrupt
-        if isr.endbusres().bit() {
-            // Clear End of BUS Reset
-            cortex_m::interrupt::free(|cs| unsafe {
-                self.udp
-                    .borrow(cs)
-                    .borrow()
-                    .icr
-                    .write_with_zero(|w| w.endbusres().set_bit());
-            });
-
-            defmt::warn!("{} UdpBus::poll() -> Reset", frm_num());
-            return PollResult::Reset;
         }
 
         PollResult::None

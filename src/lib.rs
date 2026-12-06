@@ -21,6 +21,7 @@
 #![no_std]
 
 pub extern crate embedded_hal as hal;
+pub extern crate embedded_hal_1 as hal_1;
 pub use hal::digital::v2::*;
 
 #[cfg(feature = "atsam4e16c")]
@@ -43,6 +44,10 @@ pub use atsam4n8b_pac as pac;
 #[cfg(feature = "atsam4n8c")]
 pub use atsam4n8c_pac as pac;
 
+#[cfg(feature = "atsam4s16b")]
+pub use atsam4s16b_pac as pac;
+#[cfg(feature = "atsam4s16c")]
+pub use atsam4s16c_pac as pac;
 #[cfg(feature = "atsam4s2a")]
 pub use atsam4s2a_pac as pac;
 #[cfg(feature = "atsam4s2b")]
@@ -74,23 +79,49 @@ pub use atsam4sd32c_pac as pac;
 
 use core::mem;
 
+#[cfg(feature = "atsam4s")]
+pub mod acc;
 // NOTE: In ASF atsam4s uses sam/drivers/adc/adc.c whereas atsam4n uses sam/drivers/adc/adc2.c
 #[cfg(feature = "atsam4s")]
 pub mod adc;
+#[cfg(feature = "atsam4s")]
+pub mod backup;
+#[cfg(any(feature = "atsam4sa", feature = "atsam4sd"))]
+pub mod cache;
 pub mod chipid;
 pub mod clock;
+#[cfg(feature = "atsam4s")]
+pub mod crccu;
+#[cfg(all(feature = "atsam4s", not(feature = "atsam4s_a")))]
+pub mod dacc;
 pub mod delay;
 pub mod efc;
 pub mod gpio;
+#[cfg(all(feature = "atsam4s", not(feature = "atsam4s_a")))]
+pub mod hsmci;
 pub mod pdc;
 pub mod prelude;
+#[cfg(feature = "atsam4s")]
+pub mod pwm;
+#[cfg(feature = "atsam4s")]
+pub mod reset;
+#[cfg(feature = "atsam4s")]
+pub mod rtc;
 pub mod rtt;
 pub mod serial;
 pub mod spi;
+#[cfg(feature = "atsam4s")]
+pub mod ssc;
 pub mod static_memory_controller;
+#[cfg(feature = "atsam4s")]
+pub mod supply;
 pub mod timer;
+#[cfg(feature = "atsam4s")]
+pub mod twi;
 #[cfg(all(feature = "usb", any(feature = "atsam4e", feature = "atsam4s")))]
 pub mod udp;
+#[cfg(feature = "atsam4s")]
+pub mod usart;
 pub mod watchdog;
 
 mod sealed;
@@ -106,7 +137,7 @@ macro_rules! borrow_unchecked {
         $(
             unsafe impl BorrowUnchecked for pac::$peripheral {
                 fn borrow_unchecked<T>(f: impl FnOnce(&mut Self) -> T) -> T {
-                    let mut p = unsafe { mem::transmute(()) };
+                    let mut p = unsafe { mem::transmute::<(), Self>(()) };
                     f(&mut p)
                 }
             }

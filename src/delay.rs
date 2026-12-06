@@ -32,7 +32,7 @@ impl Delay {
 
 impl DelayMs<u32> for Delay {
     fn delay_ms(&mut self, ms: u32) {
-        self.delay_us(ms * 1_000);
+        self.delay_ticks((u64::from(ms) * u64::from(self.sysclock.raw())).div_ceil(1_000));
     }
 }
 
@@ -50,28 +50,35 @@ impl DelayMs<u8> for Delay {
 
 impl DelayUs<u32> for Delay {
     fn delay_us(&mut self, us: u32) {
-        // The SysTick Reload Value register supports values between 1 and 0x00FFFFFF.
-        const MAX_RVR: u32 = 0x00FF_FFFF;
+        self.delay_ticks((u64::from(us) * u64::from(self.sysclock.raw())).div_ceil(1_000_000));
+    }
+}
 
-        let mut total_rvr = us * (self.sysclock.raw() / 1_000_000);
+impl embedded_hal_1::delay::DelayNs for Delay {
+    fn delay_ns(&mut self, ns: u32) {
+        self.delay_ticks((u64::from(ns) * u64::from(self.sysclock.raw())).div_ceil(1_000_000_000));
+    }
 
-        while total_rvr != 0 {
-            let current_rvr = if total_rvr <= MAX_RVR {
-                total_rvr
-            } else {
-                MAX_RVR
-            };
+    fn delay_us(&mut self, us: u32) {
+        DelayUs::delay_us(self, us);
+    }
 
-            self.syst.set_reload(current_rvr);
+    fn delay_ms(&mut self, ms: u32) {
+        DelayMs::delay_ms(self, ms);
+    }
+}
+
+impl Delay {
+    fn delay_ticks(&mut self, mut ticks: u64) {
+        const MAX_TICKS: u64 = 0x0100_0000;
+        while ticks != 0 {
+            let count = ticks.clamp(2, MAX_TICKS);
+            self.syst.set_reload((count - 1) as u32);
             self.syst.clear_current();
             self.syst.enable_counter();
-
-            // Update the tracking variable while we are waiting...
-            total_rvr -= current_rvr;
-
             while !self.syst.has_wrapped() {}
-
             self.syst.disable_counter();
+            ticks = ticks.saturating_sub(count);
         }
     }
 }

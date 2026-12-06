@@ -26,6 +26,8 @@ pub enum MainClock {
     RcOscillator4Mhz, // USB Unsupported
     RcOscillator8Mhz,  // USB Unsupported
     RcOscillator12Mhz, // USB Unsupported
+    #[cfg(feature = "atsam4s")]
+    Crystal12MhzMck60Mhz, // USB Supported, DAC clock within specification
     Crystal12Mhz,      // USB Supported
                        // Crystal11289Khz, // USB Supported - Not implemented
                        // Crystal16MHz     // USB Supported - Not implemented
@@ -173,7 +175,7 @@ fn setup_main_clock(pmc: &PMC, main_clock: MainClock) -> Hertz {
         }
 
         #[cfg(feature = "atsam4s")]
-        MainClock::Crystal12Mhz => {
+        MainClock::Crystal12Mhz | MainClock::Crystal12MhzMck60Mhz => {
             switch_main_clock_to_external_12mhz(pmc);
 
             // Setup PLLA for 120 MHz operation (12 MHz * (10 / 1) = 120 MHz)
@@ -190,8 +192,7 @@ fn setup_main_clock(pmc: &PMC, main_clock: MainClock) -> Hertz {
                 enable_pllb_clock(pmc, multiplier, divider);
             }
 
-            // 0 = no prescaling
-            0
+            u8::from(main_clock == MainClock::Crystal12MhzMck60Mhz)
         }
     };
     wait_for_main_clock_ready(pmc);
@@ -950,6 +951,14 @@ impl ClockController {
             MainClock::RcOscillator4Mhz => {}
             MainClock::RcOscillator8Mhz => {}
             MainClock::RcOscillator12Mhz => {}
+            #[cfg(feature = "atsam4s")]
+            MainClock::Crystal12MhzMck60Mhz | MainClock::Crystal12Mhz => {
+                wait_for_pllb_lock(&pmc);
+                // PLLB runs at 96 MHz. Divide it by two for USB.
+                pmc.pmc_usb
+                    .modify(|_, w| unsafe { w.usbs().set_bit().usbdiv().bits(1) });
+            }
+            #[cfg(not(feature = "atsam4s"))]
             MainClock::Crystal12Mhz => {
                 // PLLA
                 // 240 MHz / 5 = 48 MHz
@@ -962,18 +971,6 @@ impl ClockController {
                     let usbdiv = 5;
                     pmc.pmc_usb
                         .modify(|_, w| unsafe { w.usbdiv().bits(usbdiv - 1) });
-                }
-
-                // Use PLLB for sam4s
-                // 96 MHz / 2 = 48 MHz
-                // NOTE: the datasheet indicates divider is USBDIV + 1
-                #[cfg(feature = "atsam4s")]
-                {
-                    wait_for_pllb_lock(&pmc);
-
-                    let usbdiv = 2;
-                    pmc.pmc_usb
-                        .modify(|_, w| unsafe { w.usbs().set_bit().usbdiv().bits(usbdiv - 1) });
                 }
             }
         }
