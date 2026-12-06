@@ -12,9 +12,10 @@ NOTE: This crate is still under active development.   Currently only the ATSAM4E
 
 ## SAM4S support
 
-The [SAM4S Xplained Pro examples](examples/sam4s_xplained_pro/README.md) run on
-the ATSAM4SD32C. Select one chip feature and disable the default ATSAM4E
-feature for SAM4S builds. Use the `thumbv7em-none-eabi` target.
+Select one chip feature and disable the default ATSAM4E feature for SAM4S
+builds. Use the `thumbv7em-none-eabi` target. The ATSAM4SD32C board support
+crate and board examples live in
+[`sam_xplained/sam4s_xplained_pro`](https://github.com/atsam-rs/sam_xplained/tree/master/sam4s_xplained_pro).
 
 | Peripheral | HAL support |
 | --- | --- |
