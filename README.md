@@ -51,7 +51,7 @@ for the interrupt binding contract.
 
 ### Interrupt-driven TWI with PDC
 
-Enable `twi-pdc` on SAM4S to convert a configured `Twi0` or `Twi1` with
+Enable `twi-pdc` on SAM4E or SAM4S to convert a configured `Twi0` or `Twi1` with
 `into_pdc_async`. Bind the matching interrupt to
 `atsam4_hal::twi::pdc::on_twi0_interrupt()` or `on_twi1_interrupt()`.
 The returned master implements `embedded_hal_async::i2c::I2c` and works

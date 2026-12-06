@@ -116,7 +116,7 @@ pub mod static_memory_controller;
 #[cfg(feature = "atsam4s")]
 pub mod supply;
 pub mod timer;
-#[cfg(feature = "atsam4s")]
+#[cfg(any(feature = "atsam4e", feature = "atsam4s"))]
 pub mod twi;
 #[cfg(all(feature = "usb", any(feature = "atsam4e", feature = "atsam4s")))]
 pub mod udp;

@@ -1,4 +1,4 @@
-//! Interrupt-driven SAM4S TWI master with PDC-assisted transfers.
+//! Interrupt-driven SAM4E and SAM4S TWI master with PDC-assisted transfers.
 //!
 //! Use [`Twi::into_pdc_async`] and route the applicable peripheral interrupt
 //! to [`on_twi0_interrupt`] or [`on_twi1_interrupt`]. The driver works with

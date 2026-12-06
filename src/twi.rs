@@ -1,4 +1,4 @@
-//! SAM4S two-wire master. Both buses require external pull-ups.
+//! SAM4E and SAM4S two-wire master. Both buses require external pull-ups.
 //!
 //! The controller generates a repeated START through its internal-address
 //! register. Combined transfers support up to three write bytes followed by
