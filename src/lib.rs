@@ -97,6 +97,8 @@ pub mod crccu;
 #[cfg(all(feature = "atsam4s", not(feature = "atsam4s_a")))]
 pub mod dacc;
 pub mod delay;
+#[cfg(feature = "atsam4e")]
+pub mod dmac;
 pub mod efc;
 pub mod gpio;
 #[cfg(all(feature = "atsam4s", not(feature = "atsam4s_a")))]
