@@ -28,7 +28,14 @@ const FLASH_PAGE_SIZE: u32 = 512;
 const USER_SIG_FLASH_SIZE: u32 = 512;
 const FLASH_LOCK_REGION_SIZE: u32 = 8192;
 const FLASH_READ_SIZE: u32 = 4;
-const FLASH_WRITE_SIZE: u32 = 4;
+// Programming an erased 64-bit word is the smallest supported partial write.
+const FLASH_WRITE_SIZE: usize = 8;
+const FLASH_ERASE_SIZE: usize = 8 * FLASH_PAGE_SIZE as usize;
+const FLASH_SIZE: usize = FLASH_PARAMS.flash0_size as usize;
+#[cfg(feature = "atsam4sd")]
+const FLASH_CAPACITY: usize = FLASH_SIZE + FLASH_PARAMS.flash1_size as usize;
+#[cfg(not(feature = "atsam4sd"))]
+const FLASH_CAPACITY: usize = FLASH_SIZE;
 
 struct FlashParameters {
     gpnvm_num_max: u8,
@@ -145,11 +152,12 @@ extern "C" {
 
 /// Interface to an EFC instance
 ///
-/// Partial Programming
-/// - Must be done using 32-bit (or higher) boundaries
-/// - 8 or 16-bit boundaries must be filled with 0xFF (full 32-bits must be written to the buffer)
-/// - See Section 19.4.3.2
-///   <https://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-11158-32-bit%20Cortex-M4-Microcontroller-SAM4N16-SAM4N8_Datasheet.pdf>
+/// NOR flash offsets are relative to the memory-mapped slice supplied at construction.
+/// Provide a range reserved for storage in the linker script. Align the range to
+/// 4 KiB erase blocks when it will be used with `NorFlash`.
+///
+/// NOR flash reads expose bytes in memory order. Writes must use erased 64-bit
+/// units. Erase the affected blocks before writing an already programmed unit.
 ///
 /// Example memory.x configuration (atsam4s8b)
 /// ```
@@ -189,7 +197,7 @@ extern "C" {
 ///
 /// // Setup efc driver
 /// // FLASH_CONFIG indicates where the usable flash starts
-/// let mut efc = Efc::new(cx.device.EFC0, unsafe { &mut FLASH_CONFIG });
+/// let mut efc = Efc::new(peripherals.EFC0, unsafe { &mut FLASH_CONFIG });
 ///
 /// // Retrieve the uid from the efc
 /// let uid = efc.read_unique_id().unwrap();
@@ -213,7 +221,9 @@ pub struct Efc {
 }
 
 impl Efc {
-    /// Takes ownership of the peripheral and storage area
+    /// Takes ownership of the peripheral and storage area.
+    ///
+    /// The slice must point into the chip's physical flash mapping.
     #[cfg(any(
         feature = "atsam4e",
         feature = "atsam4n",
@@ -224,7 +234,9 @@ impl Efc {
         Self { efc, storage }
     }
 
-    /// Takes ownership of the peripheral and storage area
+    /// Takes ownership of the peripheral and storage area.
+    ///
+    /// The slice must point into the chip's physical flash mapping.
     #[cfg(feature = "atsam4sd")]
     pub fn new(efc0: EFC, efc1: EFC1, storage: &'static mut [u32]) -> Efc {
         Self {
@@ -246,9 +258,15 @@ impl Efc {
         (self.efc, self.efc1, self.storage)
     }
 
+    fn storage_start(&self) -> usize {
+        self.storage.as_ptr() as usize
+    }
+
     #[inline]
     fn wait_ready(&self) {
         while !self.efc.fsr.read().frdy().bit() {}
+        #[cfg(feature = "atsam4sd")]
+        while !self.efc1.fsr.read().frdy().bit() {}
     }
 
     /// Translate the given flash address to page and offset values
@@ -263,17 +281,7 @@ impl Efc {
 
         // Check if the bank swap gpnvm bit is set
         let gpnvm2 = self.is_gpnvm_set(2)?;
-        if address >= FLASH_PARAMS.flash1_addr {
-            let bank = if gpnvm2 { 0 } else { 1 }; // Swap banks
-            let page = (address - FLASH_PARAMS.flash1_addr) / FLASH_PAGE_SIZE;
-            let offset = (address - FLASH_PARAMS.flash1_addr) % FLASH_PAGE_SIZE;
-            Ok((page as u16, offset as u16, bank))
-        } else {
-            let bank = u8::from(gpnvm2);
-            let page = (address - FLASH_PARAMS.flash0_addr) / FLASH_PAGE_SIZE;
-            let offset = (address - FLASH_PARAMS.flash0_addr) % FLASH_PAGE_SIZE;
-            Ok((page as u16, offset as u16, bank))
-        }
+        Ok(dual_bank_address(address, gpnvm2))
     }
 
     /// Translate the given flash address to page and offset values
@@ -518,8 +526,20 @@ impl Efc {
             return Err(EfcError::InvalidUserSignatureSizeError);
         }
 
-        // Must write signature in chunks of 32-bits (does not support 8 or 16-bit writes)
-        self.storage[..data.len()].clone_from_slice(data);
+        #[cfg(feature = "atsam4sd")]
+        let address = if self.is_gpnvm_set(2)? {
+            FLASH_PARAMS.flash1_addr
+        } else {
+            FLASH_PARAMS.flash0_addr
+        };
+        #[cfg(not(feature = "atsam4sd"))]
+        let address = FLASH_PARAMS.flash0_addr;
+
+        // Initialize the full bank-0 latch even when NOR storage uses a different region.
+        let words = data.iter().copied().chain(core::iter::repeat(u32::MAX));
+        for (index, word) in words.take(USER_SIG_FLASH_SIZE as usize / 4).enumerate() {
+            unsafe { core::ptr::write_volatile((address as *mut u32).add(index), word) };
+        }
 
         // Send the write signature command
         self.efc_perform_command(0, efc::fcr::FCMD_AW::WUS, 0)
@@ -689,198 +709,227 @@ impl ErrorType for Efc {
     type Error = EfcError;
 }
 
+#[cfg(feature = "atsam4sd")]
+fn dual_bank_address(address: u32, swapped: bool) -> (u16, u16, u8) {
+    let (offset, high_bank) = if address >= FLASH_PARAMS.flash1_addr {
+        (address - FLASH_PARAMS.flash1_addr, true)
+    } else {
+        (address - FLASH_PARAMS.flash0_addr, false)
+    };
+    (
+        (offset / FLASH_PAGE_SIZE) as u16,
+        (offset % FLASH_PAGE_SIZE) as u16,
+        u8::from(high_bank ^ swapped),
+    )
+}
+
+fn storage_capacity(start: usize, len: usize) -> usize {
+    let flash_start = FLASH_PARAMS.flash0_addr as usize;
+    let flash_end = flash_start + FLASH_CAPACITY;
+    if (flash_start..flash_end).contains(&start) {
+        len.min(flash_end - start)
+    } else {
+        0
+    }
+}
+
+fn checked_offset(
+    base: usize,
+    capacity: usize,
+    offset: u32,
+    len: usize,
+    alignment: usize,
+) -> Result<usize, EfcError> {
+    let offset = offset as usize;
+    if offset > capacity || len > capacity - offset {
+        return Err(EfcError::AddressBoundsError);
+    }
+    if !offset.is_multiple_of(alignment) || !base.is_multiple_of(alignment) {
+        return Err(EfcError::Unaligned);
+    }
+    Ok(offset)
+}
+
+fn page_chunk(address: usize, remaining: usize) -> (usize, usize) {
+    let in_page = address % FLASH_PAGE_SIZE as usize;
+    (in_page, remaining.min(FLASH_PAGE_SIZE as usize - in_page))
+}
+
+fn latch_words(in_page: usize, data: &[u8]) -> impl Iterator<Item = u32> + '_ {
+    let data = data
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .copied()
+        .map(u32::from_le_bytes);
+    core::iter::repeat_n(u32::MAX, in_page / 4)
+        .chain(data)
+        .chain(core::iter::repeat(u32::MAX))
+        .take(FLASH_PAGE_SIZE as usize / 4)
+}
+
 impl ReadNorFlash for Efc {
     const READ_SIZE: usize = FLASH_READ_SIZE as usize;
 
-    /// Reads from atsam4 internal flash
-    ///
-    /// NOTE: EEFC does not have a requirement that reads must start from an
-    ///       aligned address. However we're imposing this restriction due to:
-    ///       1. Reads are faster if they are aligned
-    ///       2. Less complicated logic
-    ///       3. You shouldn't really be using this for unaligned reads anyways
     fn read(&mut self, offset: u32, bytes: &mut [u8]) -> Result<(), Self::Error> {
-        let offset = offset as usize;
-        let bytes_len = bytes.len();
-        let read_len = bytes_len + (Self::READ_SIZE - (bytes_len % Self::READ_SIZE));
-        let target_offset = offset + read_len;
-        if offset.is_multiple_of(Self::READ_SIZE) && target_offset <= self.capacity() {
-            self.wait_ready();
-            let last_offset = target_offset - Self::READ_SIZE;
-            for offset in (offset..last_offset).step_by(Self::READ_SIZE) {
-                let word = self.storage[offset >> 2];
-                bytes[offset] = (word >> 24) as u8;
-                bytes[offset + 1] = (word >> 16) as u8;
-                bytes[offset + 2] = (word >> 8) as u8;
-                bytes[offset + 3] = (word) as u8;
-            }
-            let offset = last_offset;
-            let word = self.storage[offset >> 2];
-            let mut bytes_offset = offset;
-            if bytes_offset < bytes_len {
-                bytes[bytes_offset] = (word >> 24) as u8;
-                bytes_offset += 1;
-                if bytes_offset < bytes_len {
-                    bytes[bytes_offset] = (word >> 16) as u8;
-                    bytes_offset += 1;
-                    if bytes_offset < bytes_len {
-                        bytes[bytes_offset] = (word >> 8) as u8;
-                        bytes_offset += 1;
-                        if bytes_offset < bytes_len {
-                            bytes[bytes_offset] = (word) as u8;
-                        }
-                    }
-                }
-            }
-            Ok(())
-        } else {
-            Err(EfcError::Unaligned)
+        let offset = checked_offset(
+            self.storage_start(),
+            self.capacity(),
+            offset,
+            bytes.len(),
+            Self::READ_SIZE,
+        )?;
+        if bytes.is_empty() {
+            return Ok(());
         }
+        self.wait_ready();
+        for (source, dest) in self.storage[offset / Self::READ_SIZE..]
+            .iter()
+            .zip(bytes.chunks_mut(Self::READ_SIZE))
+        {
+            // The controller exposes flash as little-endian memory-mapped words.
+            let word = unsafe { core::ptr::read_volatile(source) }.to_le_bytes();
+            dest.copy_from_slice(&word[..dest.len()]);
+        }
+        Ok(())
     }
 
-    #[cfg(not(feature = "atsam4sd"))]
     fn capacity(&self) -> usize {
-        FLASH_PARAMS.flash0_size as usize
-    }
-
-    #[cfg(feature = "atsam4sd")]
-    fn capacity(&self) -> usize {
-        (FLASH_PARAMS.flash0_size + FLASH_PARAMS.flash1_size) as usize
+        storage_capacity(self.storage_start(), core::mem::size_of_val(self.storage))
     }
 }
 
 impl NorFlash for Efc {
-    /// 32-bits is the smallest write size
-    /// If you'd like to write smaller amounts, you must pad the rest of the 4 bytes
-    /// with 0xFFs
-    const WRITE_SIZE: usize = FLASH_WRITE_SIZE as usize;
+    const WRITE_SIZE: usize = FLASH_WRITE_SIZE;
+    const ERASE_SIZE: usize = FLASH_ERASE_SIZE;
 
-    /// NOTE: We can optimize erase quite a bit by trying to combine multiple erase bounds
-    ///       e.g. pages then sectors then pages
-    ///
-    /// The actual erase will vary depending on the situation
-    /// 4 pages  (* 512 ->  2048) - (EPA) Only for 8KB sectors
-    /// 8 pages  (* 512 ->  4096) - (EPA) Can be done anywhere
-    /// 16 pages (* 512 ->  8192) - (EPA) Can be done anywhere
-    /// 32 pages (* 512 -> 16384) - (EPA) Not valid for 8KB sectors
-    /// 1 sector                  - (ES) Size depends on which sector
-    ///   - Sector 0   (8192)
-    ///   - Sector 1   (8192)
-    ///   - Sector 2  (49152)
-    ///   - Sector 3+ (65536)
-    ///
-    /// See 2.3.1 for more details
-    /// <http://ww1.microchip.com/downloads/en/Appnotes/Atmel-42218-EEPROM-Emulation-Using-Internal-Flash-SAM4_AT4066_AP-Note.pdf>
-    /// All pages                 - For a flash bank (for chips with dual bank flashes)
-    ///
-    /// If your chip has two banks, you must call erase twice to erase both banks.
-    ///
-    /// Setting the smallest safe interval as the "default"
-    const ERASE_SIZE: usize = 8 * FLASH_PAGE_SIZE as usize;
-
-    /// Erases range of addresses
-    /// Will not succeed if the erase bounds are not set to an allowed boundary.
-    /// * page
-    /// * sector
-    /// * bank
     fn erase(&mut self, from: u32, to: u32) -> Result<(), Self::Error> {
-        // Nothing to do
-        if from == to {
-            return Ok(());
+        let len = to.checked_sub(from).ok_or(EfcError::AddressBoundsError)? as usize;
+        let base = self.storage_start();
+        let from = checked_offset(base, self.capacity(), from, len, Self::ERASE_SIZE)?;
+        if !len.is_multiple_of(Self::ERASE_SIZE) {
+            return Err(EfcError::Unaligned);
         }
-
-        // From must be smaller than to
-        if from > to {
-            return Err(EfcError::AddressBoundsError);
+        for offset in (from..from + len).step_by(Self::ERASE_SIZE) {
+            let (page, _, bank) = self.translate_address((base + offset) as u32)?;
+            // FARG[1:0] = 1 selects eight pages. The first page is eight-page aligned.
+            self.efc_perform_command(bank, efc::fcr::FCMD_AW::EPA, page | 1)?;
         }
-
-        // Make sure we're within the address bounds
-        if to >= FLASH_PARAMS.flash0_size {
-            return Err(EfcError::AddressBoundsError);
-        }
-
-        // Check if erasing entire flash, or entire bank
-        if from == 0 && to == FLASH_PARAMS.flash0_size {
-            return self.efc_perform_command(0, efc::fcr::FCMD_AW::EA, 0);
-        }
-        #[cfg(feature = "atsam4sd")]
-        if from == FLASH_PARAMS.flash1_addr && to == FLASH_PARAMS.flash1_size {
-            return self.efc_perform_command(1, efc::fcr::FCMD_AW::EA, 0);
-        }
-        #[cfg(feature = "atsam4sd")]
-        if from == 0 && to == FLASH_PARAMS.flash0_size + FLASH_PARAMS.flash1_size {
-            self.efc_perform_command(0, efc::fcr::FCMD_AW::EA, 0)?;
-            return self.efc_perform_command(1, efc::fcr::FCMD_AW::EA, 0);
-        }
-
-        // Flash must be a multiple of self::ERASE_SIZE
-        // TODO: Optimization: 8 kB sectors can have a smaller erase size
-        if !from.is_multiple_of(Self::ERASE_SIZE as u32)
-            || !to.is_multiple_of(Self::ERASE_SIZE as u32)
-        {
-            return Err(EfcError::NotWithinFlashPageBoundsError);
-        }
-
-        // TODO: Optimization: Check if 16 kB of pages can be erased (all sectors) or 32 pages can
-        //       erased (64 kB sectors)
-        // TODO: Optimization: Check if entire sector can be erased
-        for address in (from..to).step_by(Self::ERASE_SIZE) {
-            // Determine page FARG[15:2] and bank
-            // No shifting on page is needed as the page must be a multiple of 4, 8, 16 or 32
-            let (page, _, bank) = self.translate_address(address)?;
-
-            // Specifies number of pages to erase FARG[0:1]
-            // 0 - 4 pages (only valid on small 8 kB sectors)
-            // 1 - 8 pages
-            // 2 - 16 pages
-            // 3 - 32 pages (not valid on small 16 kB sectors)
-            let farg = 1;
-
-            self.efc_perform_command(bank, efc::fcr::FCMD_AW::EPA, farg | page)?;
-        }
-
         Ok(())
     }
 
-    /// Write a data buffer on flash.
-    ///
-    /// This function works in polling mode, and thus only returns when the
-    /// data has been effectively written.
-    fn write(&mut self, offset: u32, bytes: &[u8]) -> Result<(), Self::Error> {
-        // Make sure write is aligned
-        let offset = offset as usize;
-        if offset.is_multiple_of(Self::WRITE_SIZE) && bytes.len().is_multiple_of(Self::WRITE_SIZE) {
-            // Check to make sure we're not trying to write over the size of one bank
-            if bytes.len() + offset > FLASH_PARAMS.flash0_size as usize {
-                return Err(EfcError::AddressBoundsError);
-            }
-
-            // Write 32-bits at a time into the latched write buffer
-            for offset in (offset..(offset + bytes.len())).step_by(Self::WRITE_SIZE) {
-                let word = ((bytes[offset] as u32) << 24)
-                    | ((bytes[offset + 1] as u32) << 16)
-                    | ((bytes[offset + 2] as u32) << 8)
-                    | (bytes[offset + 3] as u32);
-
-                // Write word to flash location
-                self.storage[offset >> 2] = word;
-
-                // Commit write to flash on page boundaries or on the last partial write
-                if (offset + Self::WRITE_SIZE) % FLASH_PAGE_SIZE as usize == 0
-                    || offset + Self::WRITE_SIZE == offset + bytes.len()
-                {
-                    // Translate address to page and offset
-                    let (page, _, bank) =
-                        self.translate_address(FLASH_PARAMS.flash0_addr + offset as u32)?;
-
-                    self.efc_perform_command(bank, efc::fcr::FCMD_AW::WP, page)?;
-                }
-            }
-
-            Ok(())
-        } else {
-            Err(EfcError::Unaligned)
+    fn write(&mut self, offset: u32, mut bytes: &[u8]) -> Result<(), Self::Error> {
+        let base = self.storage_start();
+        let offset = checked_offset(base, self.capacity(), offset, bytes.len(), Self::WRITE_SIZE)?;
+        if !bytes.len().is_multiple_of(Self::WRITE_SIZE) {
+            return Err(EfcError::Unaligned);
         }
+
+        let mut address = base + offset;
+        while !bytes.is_empty() {
+            let (in_page, count) = page_chunk(address, bytes.len());
+            let page_start = address - in_page;
+            let (page, _, bank) = self.translate_address(address as u32)?;
+            let (data, rest) = bytes.split_at(count);
+            // The latch starts undefined after power-up. Initialize it in
+            // address order and leave unrelated flash bits alone with all ones.
+            for (index, word) in latch_words(in_page, data).enumerate() {
+                let destination = (page_start as *mut u32).wrapping_add(index);
+                // A volatile 32-bit write to the physical flash mapping loads
+                // the latch, and the command below commits the selected page.
+                unsafe { core::ptr::write_volatile(destination, word) };
+            }
+            self.efc_perform_command(bank, efc::fcr::FCMD_AW::WP, page)?;
+            address += count;
+            bytes = rest;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn capacity_is_bounded_by_slice_and_flash_mapping() {
+        let base = FLASH_PARAMS.flash0_addr as usize;
+        assert_eq!(storage_capacity(base, usize::MAX), FLASH_CAPACITY);
+        assert_eq!(
+            storage_capacity(base + FLASH_ERASE_SIZE, FLASH_ERASE_SIZE),
+            FLASH_ERASE_SIZE
+        );
+        assert_eq!(
+            storage_capacity(base + FLASH_CAPACITY - FLASH_ERASE_SIZE, usize::MAX),
+            FLASH_ERASE_SIZE
+        );
+        assert_eq!(storage_capacity(base - 4, FLASH_CAPACITY), 0);
+    }
+
+    #[test]
+    fn offsets_and_exclusive_end_are_checked_without_overflow() {
+        let base = FLASH_PARAMS.flash0_addr as usize;
+        let size = FLASH_ERASE_SIZE;
+        assert_eq!(checked_offset(base, size, 8, 16, 8).unwrap(), 8);
+        assert_eq!(
+            checked_offset(base, size, size as u32 - 4, 4, 4).unwrap(),
+            size - 4
+        );
+        assert_eq!(checked_offset(base, size, size as u32, 0, 8).unwrap(), size);
+        assert!(matches!(
+            checked_offset(base, size, 8, usize::MAX, 8),
+            Err(EfcError::AddressBoundsError)
+        ));
+        assert!(matches!(
+            checked_offset(base, size, size as u32, 4, 4),
+            Err(EfcError::AddressBoundsError)
+        ));
+        assert!(matches!(
+            checked_offset(base, size, 4, 8, 8),
+            Err(EfcError::Unaligned)
+        ));
+        assert!(matches!(
+            checked_offset(base + 4, size, 0, size, size),
+            Err(EfcError::Unaligned)
+        ));
+    }
+
+    #[test]
+    fn partial_page_fills_untouched_words_and_preserves_byte_order() {
+        let mut words = latch_words(8, &[1, 2, 3, 4, 5, 6, 7, 8]);
+        assert_eq!(words.next(), Some(u32::MAX));
+        assert_eq!(words.next(), Some(u32::MAX));
+        assert_eq!(words.next(), Some(0x0403_0201));
+        assert_eq!(words.next(), Some(0x0807_0605));
+        assert_eq!(words.count(), FLASH_PAGE_SIZE as usize / 4 - 4);
+        assert_eq!(latch_words(8, &[0; 8]).last(), Some(u32::MAX));
+    }
+
+    #[cfg(feature = "atsam4sd")]
+    #[test]
+    fn dual_bank_mapping_uses_exchanged_controller_when_swapped() {
+        let boundary = FLASH_PARAMS.flash1_addr;
+        assert_eq!(dual_bank_address(boundary, false), (0, 0, 1));
+        assert_eq!(dual_bank_address(boundary, true), (0, 0, 0));
+        assert_eq!(
+            dual_bank_address(boundary - 8, true),
+            (
+                (FLASH_PARAMS.flash0_size / FLASH_PAGE_SIZE - 1) as u16,
+                504,
+                1
+            ),
+        );
+    }
+
+    #[test]
+    fn writes_are_split_at_page_and_bank_boundaries() {
+        let page = FLASH_PAGE_SIZE as usize;
+        let base = FLASH_PARAMS.flash0_addr as usize;
+        let last_in_bank = base + FLASH_SIZE - 8;
+        assert_eq!(page_chunk(last_in_bank, page + 24), (page - 8, 8));
+        assert_eq!(page_chunk(last_in_bank + 8, page + 16), (0, page));
+        assert_eq!(page_chunk(last_in_bank + 8 + page, 16), (0, 16));
+        assert_eq!(page_chunk(base + 16, 8), (16, 8));
     }
 }
 

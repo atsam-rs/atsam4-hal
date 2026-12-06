@@ -88,7 +88,19 @@ slow-clock crystal where the board has one and accurate timing matters.
 An application can use USB or TWI async support with a different time
 driver by leaving this feature disabled.
 
-### Async GPIO on SAM4E and SAM4S
+### EEFC NOR flash storage
+
+Pass a linker-reserved, memory-mapped flash range to the EEFC constructor.
+The driver reports the capacity of that range and uses offsets relative to
+its start. Reserve whole 4 KiB erase blocks. Writes take erased 8-byte units
+and bytes are stored in memory order. Applications with a previously
+persisted big-endian byte layout need to migrate that data.
+
+Use `embassy_embedded_hal::adapter::BlockingAsync::new(efc)` to pass a reserved
+range to code expecting async NOR flash. Programming and erasing still block
+the executor until the controller completes the command.
+
+## Async GPIO on SAM4E and SAM4S
 
 Enable `gpio-async` for the `embedded_hal_async::digital::Wait` trait on
 typed and erased SAM4E and SAM4S inputs. This provides rising, falling, and either
