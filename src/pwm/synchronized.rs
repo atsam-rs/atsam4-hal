@@ -18,6 +18,7 @@ pub enum Error {
     InvalidFrameCount,
     UpdatePending,
     Underrun,
+    FaultActive,
 }
 
 /// Fault behavior across the four PWM output pairs.
@@ -137,10 +138,29 @@ impl Synchronized<'_> {
         unsafe { self.pwm.peripheral.ena.write_with_zero(|w| w.bits(1)) };
     }
 
-    pub fn stop(&mut self) {
+    fn group_faults(&self) -> u8 {
+        // The synchronous group uses channel zero's fault routing.
+        self.pwm.active_faults() & self.pwm.peripheral.fpe.read().bits() as u8
+    }
+
+    /// Clear a group's latched fault after its source has become inactive.
+    pub fn clear_faults(&mut self, mask: u8) {
+        self.pwm.clear_faults(mask);
+    }
+
+    /// Request a stop and wait until all outputs in the group are disabled.
+    /// A routed fault can halt the period counter before the stop takes
+    /// effect. Clear an inactive source and retry when this returns
+    /// [`Error::FaultActive`].
+    pub fn stop(&mut self) -> Result<(), Error> {
         let pwm = &self.pwm.peripheral;
         unsafe { pwm.dis.write_with_zero(|w| w.bits(1)) };
-        while pwm.sr.read().bits() & u32::from(self.mask) != 0 {}
+        while pwm.sr.read().bits() & u32::from(self.mask) != 0 {
+            if self.group_faults() != 0 {
+                return Err(Error::FaultActive);
+            }
+        }
+        Ok(())
     }
 
     /// Latch one frame on the next period. Array order follows enabled
@@ -175,7 +195,10 @@ impl Synchronized<'_> {
         if periods_minus_one > 15 {
             return Err(Error::InvalidPeriod);
         }
-        self.stop();
+        self.stop()?;
+        if self.group_faults() != 0 {
+            return Err(Error::FaultActive);
+        }
         let pwm = &self.pwm.peripheral;
         let _ = pwm.isr2.read();
         unsafe {
@@ -192,6 +215,9 @@ impl Synchronized<'_> {
             pwm.ena.write_with_zero(|w| w.bits(1));
         }
         let result = loop {
+            if self.group_faults() != 0 {
+                break Err(Error::FaultActive);
+            }
             let status = pwm.isr2.read().bits();
             if status & UNRE != 0 {
                 break Err(Error::Underrun);
@@ -199,28 +225,39 @@ impl Synchronized<'_> {
             if status & ENDTX != 0 {
                 // The frame is in the duty update registers. Allow the
                 // next update boundary to publish the final values.
-                while pwm.isr2.read().bits() & (1 | UNRE) == 0 {}
-                break Ok(());
+                while pwm.isr2.read().bits() & (1 | UNRE) == 0 {
+                    if self.group_faults() != 0 {
+                        break;
+                    }
+                }
+                break if self.group_faults() == 0 {
+                    Ok(())
+                } else {
+                    Err(Error::FaultActive)
+                };
             }
         };
         unsafe { pwm.ptcr.write_with_zero(|w| w.txtdis().set_bit()) };
         cortex_m::asm::dsb();
         compiler_fence(Ordering::SeqCst);
-        self.stop();
-        unsafe {
-            self.pwm
-                .peripheral
-                .scm
-                .write_with_zero(|w| w.bits(u32::from(self.mask)))
-        };
-        result
+        let stopped = self.stop();
+        if stopped.is_ok() {
+            unsafe {
+                self.pwm
+                    .peripheral
+                    .scm
+                    .write_with_zero(|w| w.bits(u32::from(self.mask)))
+            };
+        }
+        result.and(stopped)
     }
 }
 
 impl Drop for Synchronized<'_> {
     fn drop(&mut self) {
-        self.stop();
-        unsafe { self.pwm.peripheral.scm.write_with_zero(|w| w.bits(0)) };
+        if self.stop().is_ok() {
+            unsafe { self.pwm.peripheral.scm.write_with_zero(|w| w.bits(0)) };
+        }
     }
 }
 
