@@ -2,7 +2,7 @@
 
 use core::{
     hint::spin_loop,
-    ptr::{read_volatile, write_volatile},
+    ptr::write_volatile,
     sync::atomic::{compiler_fence, Ordering},
 };
 
@@ -18,7 +18,41 @@ const NO_DESCRIPTORS: u32 = (1 << 16) | (1 << 20);
 pub enum Error {
     InvalidChannel,
     InvalidLength,
+    InvalidRequest,
     Bus,
+}
+
+/// SAM4E hardware handshake lines from datasheet table 25-1.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Request {
+    Hsmci = 0,
+    SpiTx = 1,
+    SpiRx = 2,
+    Usart0Tx = 3,
+    Usart0Rx = 4,
+    Usart1Tx = 5,
+    Usart1Rx = 6,
+    AesTx = 11,
+    AesRx = 12,
+    PwmTx = 13,
+}
+
+impl Request {
+    fn permits(self, direction: Direction) -> bool {
+        match self {
+            Self::Hsmci => true,
+            Self::SpiRx | Self::Usart0Rx | Self::Usart1Rx | Self::AesRx => {
+                direction == Direction::Read
+            }
+            _ => direction == Direction::Write,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Direction {
+    Read,
+    Write,
 }
 
 /// The four-channel SAM4E DMA controller. This driver owns the global event
@@ -67,6 +101,71 @@ impl Dmac {
                 dest.as_mut_ptr() as u32,
                 (source.len() / bytes_per_transfer) as u32,
                 width,
+                (NO_DESCRIPTORS, 0),
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Receive words from a fixed data register using a hardware request line.
+    ///
+    /// # Safety
+    ///
+    /// The caller must exclusively own the peripheral and configure it to
+    /// produce requests using the selected handshake. The address must be its
+    /// word-accessible data register, with no DMA side effects outside that
+    /// register. No interrupt or other driver may access that data path during
+    /// the call. A peripheral that stops requesting data can stall the call.
+    pub unsafe fn read_words(
+        &mut self,
+        channel: u8,
+        request: Request,
+        register: u32,
+        dest: &mut [u32],
+    ) -> Result<(), Error> {
+        validate_request(channel, request, Direction::Read, register)?;
+        for chunk in dest.chunks_mut(BUFFER_LIMIT) {
+            transfer(
+                &self.0,
+                channel,
+                register,
+                chunk.as_mut_ptr() as u32,
+                chunk.len() as u32,
+                2,
+                peripheral_config(request, Direction::Read),
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Send words to a fixed data register using a hardware request line.
+    ///
+    /// # Safety
+    ///
+    /// The caller must exclusively own the peripheral and configure it to
+    /// consume requests using the selected handshake. The address must be its
+    /// word-accessible data register, with no DMA side effects outside that
+    /// register. No interrupt or other driver may access that data path during
+    /// the call. A peripheral that stops requesting data can stall the call.
+    /// Completion confirms DMA bus writes. Check the peripheral's own status
+    /// for the end of transmission.
+    pub unsafe fn write_words(
+        &mut self,
+        channel: u8,
+        request: Request,
+        register: u32,
+        source: &[u32],
+    ) -> Result<(), Error> {
+        validate_request(channel, request, Direction::Write, register)?;
+        for chunk in source.chunks(BUFFER_LIMIT) {
+            transfer(
+                &self.0,
+                channel,
+                chunk.as_ptr() as u32,
+                register,
+                chunk.len() as u32,
+                2,
+                peripheral_config(request, Direction::Write),
             )?;
         }
         Ok(())
@@ -90,6 +189,34 @@ fn transfer_width(source: usize, dest: usize, len: usize) -> (u32, usize) {
     }
 }
 
+fn validate_request(
+    channel: u8,
+    request: Request,
+    direction: Direction,
+    register: u32,
+) -> Result<(), Error> {
+    if channel >= 4 {
+        return Err(Error::InvalidChannel);
+    }
+    if register & 3 != 0 || !request.permits(direction) {
+        return Err(Error::InvalidRequest);
+    }
+    Ok(())
+}
+
+fn peripheral_config(request: Request, direction: Direction) -> (u32, u32) {
+    match direction {
+        Direction::Read => (
+            NO_DESCRIPTORS | (2 << 21) | (2 << 24),
+            (1 << 9) | request as u32,
+        ),
+        Direction::Write => (
+            NO_DESCRIPTORS | (1 << 21) | (2 << 28),
+            (1 << 13) | ((request as u32) << 4),
+        ),
+    }
+}
+
 fn transfer(
     dmac: &DMAC,
     channel: u8,
@@ -97,6 +224,7 @@ fn transfer(
     dest: u32,
     count: u32,
     width: u32,
+    (control, request): (u32, u32),
 ) -> Result<(), Error> {
     const SADDR0: usize = 0x3c;
     const CHANNEL_STRIDE: usize = 0x28;
@@ -109,8 +237,8 @@ fn transfer(
         dest,
         0,
         count | (width << 24) | (width << 28),
-        NO_DESCRIPTORS,
-        0,
+        control,
+        request,
     ];
     for (index, value) in config.into_iter().enumerate() {
         unsafe { write_volatile((base as *mut u32).wrapping_add(index), value) };
@@ -124,9 +252,7 @@ fn transfer(
         if status & (mask << 16) != 0 {
             break Err(Error::Bus);
         }
-        if status & (mask << 8) != 0
-            || unsafe { read_volatile((base + 0x0c) as *const u32) } >> 31 != 0
-        {
+        if status & (mask << 8) != 0 {
             break Ok(());
         }
         spin_loop();
@@ -145,6 +271,22 @@ fn transfer(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn configures_the_matching_fixed_bus_endpoint() {
+        assert_eq!(
+            peripheral_config(Request::SpiRx, Direction::Read),
+            (0x0251_0000, 0x0202)
+        );
+        assert_eq!(
+            peripheral_config(Request::Usart1Tx, Direction::Write),
+            (0x2031_0000, 0x2050)
+        );
+        assert_eq!(
+            validate_request(1, Request::SpiTx, Direction::Read, 0x4008_800c),
+            Err(Error::InvalidRequest)
+        );
+    }
 
     #[test]
     fn access_width_accounts_for_both_addresses_and_the_tail() {
