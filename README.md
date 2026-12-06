@@ -117,6 +117,18 @@ the transmitter. Disable mode-fault detection with
 GPIO chip select on a single-master bus. Use `flush().await` before
 deasserting GPIO chip select.
 
+### Buffered async serial
+
+Enable `serial-async`. Configure a UART or SAM4S USART using its usual
+constructor and route the peripheral IRQ to the matching handler in
+`atsam4_hal::buffered_serial`. Convert the port with `into_buffered_async()`.
+
+The driver implements `embedded_io_async::Read` and `Write`, with independent
+128-byte RX and TX queues. Call `split()` to drive both directions
+concurrently. A write queues data, while `flush().await` waits until the last
+byte leaves the transmitter. Read operations report framing, parity and
+overrun errors.
+
 ## Async GPIO on SAM4E and SAM4S
 
 Enable `gpio-async` for the `embedded_hal_async::digital::Wait` trait on
