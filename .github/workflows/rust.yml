@@ -182,6 +182,22 @@ jobs:
           CARGO_ENCODED_RUSTFLAGS: ''
         run: cargo test --lib --target x86_64-unknown-linux-gnu --no-default-features --features atsam4s8b,serial-async buffered_serial::tests
 
+  adc-async:
+    name: Async ADC PDC
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: thumbv7em-none-eabi
+          components: clippy
+      - run: cargo clippy --lib --target thumbv7em-none-eabi --no-default-features --features atsam4s8b,adc-async -- -D warnings
+      - run: cargo clippy --lib --target thumbv7em-none-eabi --no-default-features --features atsam4sd32c,adc-async -- -D warnings
+      - name: Test acquisition validation
+        env:
+          CARGO_ENCODED_RUSTFLAGS: ''
+        run: cargo test --lib --target x86_64-unknown-linux-gnu --no-default-features --features atsam4s8b,adc-async adc::asynchronous::tests
+
   build:
     name: Build
     runs-on: ubuntu-latest

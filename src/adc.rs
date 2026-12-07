@@ -15,6 +15,9 @@
 //! - Additional power saving (peripheral clock)
 //! - Automatic comparison
 
+#[cfg(feature = "adc-async")]
+pub mod asynchronous;
+
 use crate::clock::{AdcClock, Enabled};
 use crate::gpio::*;
 use crate::hal::adc::{Channel, OneShot};

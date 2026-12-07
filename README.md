@@ -129,6 +129,17 @@ concurrently. A write queues data, while `flush().await` waits until the last
 byte leaves the transmitter. Read operations report framing, parity and
 overrun errors.
 
+### Async ADC scans on SAM4S
+
+Enable `adc-async` for interrupt-backed PDC acquisition. Initialize and
+calibrate the ADC, configure the channel sequence, and bind the ADC IRQ
+to `atsam4_hal::adc::asynchronous::on_interrupt()`. Convert the idle ADC
+with `into_pdc_async()` and await `read_sequence()` with a buffer of one
+sample per enabled channel. Channel tags remain available when enabled.
+For timer-triggered acquisition, configure a waveform on TC0 channel 0,
+1, or 2, and call `timer_stream()`. Each frame must hold whole channel
+scans. Drain each frame before the second PDC buffer fills.
+
 ## Async GPIO on SAM4E and SAM4S
 
 Enable `gpio-async` for the `embedded_hal_async::digital::Wait` trait on
