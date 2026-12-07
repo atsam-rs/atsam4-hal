@@ -137,7 +137,7 @@ fn setup_main_clock(pmc: &PMC, main_clock: MainClock) -> Hertz {
         MainClock::Crystal12Mhz => {
             // A bootloader may leave MCK on PLLA. Use the slow clock while
             // changing the main oscillator and reconfiguring PLLA.
-            pmc.pmc_mckr.modify(|_, w| unsafe { w.css().bits(0) });
+            pmc.pmc_mckr.modify(|_, w| w.css().slow_clk());
             wait_for_master_clock_ready(pmc);
             switch_main_clock_to_external_12mhz(pmc);
 
@@ -475,15 +475,7 @@ fn switch_master_clock_to_plla(pmc: &PMC, prescaler: u8) {
 
     wait_for_master_clock_ready(pmc);
 
-    // Set the master clock source to PLLA
-    // BUGBUG: What requires the 'unsafe' on SAM4?  SVD issue?
-    let clock_source: u8 = 2; // 2 = PLLA
-    #[cfg(any(feature = "atsam4e", feature = "atsam4n"))]
-    pmc.pmc_mckr
-        .modify(|_, w| unsafe { w.css().bits(clock_source) });
-
-    #[cfg(feature = "atsam4s")]
-    pmc.pmc_mckr.modify(|_, w| w.css().bits(clock_source));
+    pmc.pmc_mckr.modify(|_, w| w.css().plla_clk());
 
     wait_for_master_clock_ready(pmc);
 }
