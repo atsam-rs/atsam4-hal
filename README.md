@@ -149,6 +149,11 @@ To exercise the driver on the board, run an Embassy CDC ACM echo with a
 descriptors, echo binary data across multiple packets, then disconnect
 and reconnect the TARGET USB cable and repeat the echo.
 
+The IN and OUT endpoint handles expose `is_enabled`, `is_stalled`, and
+`set_stalled` for USB stack adapters that need to inspect or change the
+hardware's endpoint state. Both the bus and the endpoint handles use the
+same FIFO and data-toggle handling when clearing a halt.
+
 ### Interrupt-driven TWI with PDC
 
 Enable `twi-pdc` on SAM4E or SAM4S to convert a configured `Twi0` or `Twi1` with
