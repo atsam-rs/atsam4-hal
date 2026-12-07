@@ -257,7 +257,6 @@ impl<T: PdcInstance, P> AsyncTwi<T, P> {
     ) -> Result<(), Error> {
         let hw = &self.twi.peripheral;
         hw.mode(addr);
-        let single = remaining == 1;
         for op in ops {
             let Operation::Write(bytes) = op else {
                 continue;
@@ -275,15 +274,11 @@ impl<T: PdcInstance, P> AsyncTwi<T, P> {
                     self.wait_for(TXRDY).await?;
                 }
                 if is_last {
-                    let last = chunk[pdc_len];
-                    // SAM4S requires software to write the last byte and issue STOP.
-                    if single {
-                        hw.write_data(last);
-                        hw.control(STOP);
-                    } else {
-                        hw.control(STOP);
-                        hw.write_data(last);
-                    }
+                    // Load the final byte through THR. TXRDY confirms the
+                    // holding register has emptied before STOP.
+                    hw.write_data(chunk[pdc_len]);
+                    self.wait_for(TXRDY).await?;
+                    hw.control(STOP);
                 }
             }
         }
