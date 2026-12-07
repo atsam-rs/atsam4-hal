@@ -16,7 +16,7 @@ use crate::pac::{Interrupt, TWI0, TWI1};
 const SVREAD: u32 = 1 << 3;
 const SVACC: u32 = 1 << 4;
 const EOSACC: u32 = 1 << 11;
-const EVENTS: u32 = SVACC | RXRDY | TXRDY | EOSACC;
+const EVENTS: u32 = SVACC | RXRDY | TXRDY | EOSACC | NACK;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Event {
@@ -46,11 +46,14 @@ impl Access {
             }
             // The last RX byte can be pending together with the STOP flag.
             Self::Receiving if status & RXRDY != 0 => Decision::Receive,
-            Self::Receiving | Self::Transmitting if status & (EOSACC | NACK) != 0 => Decision::End,
+            Self::Receiving | Self::Transmitting if status & EOSACC != 0 => Decision::End,
+            // The controller can NACK while SVACC remains set. Do not feed
+            // THR again or recognize a new address until STOP/repeated START.
+            Self::Transmitting if status & NACK != 0 => Decision::Wait(EOSACC),
             Self::Transmitting if status & (SVACC | TXRDY) == (SVACC | TXRDY) => Decision::Send,
             Self::Idle => Decision::Wait(SVACC),
             Self::Receiving => Decision::Wait(RXRDY | EOSACC),
-            Self::Transmitting => Decision::Wait(TXRDY | EOSACC),
+            Self::Transmitting => Decision::Wait(TXRDY | EOSACC | NACK),
         }
     }
 }
@@ -140,6 +143,7 @@ macro_rules! target {
                     port: ActivePort(&$port),
                     access: Access::Idle,
                     ended: false,
+                    nacked: false,
                 })
             }
         }
@@ -181,20 +185,25 @@ pub struct Target<T> {
     port: ActivePort,
     access: Access,
     ended: bool,
+    nacked: bool,
 }
 
 impl<T> Target<T> {
     /// Wait for and service one target event. The callback's return value is
     /// sent when the controller requests a byte and ignored for other events.
-    /// An end event can represent a STOP, repeated START, or final read NACK.
+    /// STOP and repeated START end the target access.
     pub async fn service(&mut self, callback: impl FnOnce(Event) -> u8) -> Event {
         let port = self.port.0;
         let event = poll_fn(|cx| {
             free(|cs| {
                 (port.disable)(EVENTS);
                 let mut status = (port.status)();
-                if self.access != Access::Idle && (status & (EOSACC | NACK) != 0) {
-                    self.ended = true;
+                // EOSACC and NACK both clear on read. Preserve EOSACC
+                // while delivering the final RX byte and NACK until EOSACC.
+                self.ended |= self.access != Access::Idle && status & EOSACC != 0;
+                self.nacked |= self.access == Access::Transmitting && status & NACK != 0;
+                if self.nacked {
+                    status |= NACK;
                 }
                 if self.ended {
                     status |= EOSACC;
@@ -213,6 +222,7 @@ impl<T> Target<T> {
                     Decision::End => {
                         self.access = Access::Idle;
                         self.ended = false;
+                        self.nacked = false;
                         Event::End
                     }
                     Decision::Wait(mask) => {
@@ -260,6 +270,13 @@ mod tests {
         assert_eq!(Access::Receiving.pending(EOSACC | RXRDY), Decision::Receive);
         assert_eq!(Access::Receiving.pending(EOSACC), Decision::End);
         assert_eq!(Access::Transmitting.pending(SVACC | TXRDY), Decision::Send);
-        assert_eq!(Access::Transmitting.pending(NACK | TXRDY), Decision::End);
+        assert_eq!(
+            Access::Transmitting.pending(NACK | SVACC | TXRDY),
+            Decision::Wait(EOSACC)
+        );
+        assert_eq!(
+            Access::Transmitting.pending(NACK | EOSACC | TXRDY),
+            Decision::End
+        );
     }
 }
