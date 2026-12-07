@@ -1,5 +1,7 @@
 //! Four independent SAM4S PWM channels with high and low outputs.
 
+pub mod synchronized;
+
 use crate::{
     clock::{Enabled, PwmClock},
     gpio::*,
