@@ -4,10 +4,6 @@
 //!
 //! [`embedded-hal`]: https://github.com/japaric/embedded-hal
 //!
-//! # Requirements
-//!
-//! This crate requires `arm-none-eabi-gcc` to be installed and available in `$PATH` to build.
-//!
 //! # Usage
 //!
 //! To build applications (binary crates) using this crate follow the [cortex-m-quickstart]
