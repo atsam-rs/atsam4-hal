@@ -104,6 +104,8 @@ pub mod delay;
 #[cfg(feature = "atsam4e")]
 pub mod dmac;
 pub mod efc;
+#[cfg(feature = "atsam4e")]
+pub mod gmac;
 pub mod gpio;
 #[cfg(all(feature = "atsam4s", not(feature = "atsam4s_a")))]
 pub mod hsmci;
