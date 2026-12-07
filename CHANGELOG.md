@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.5.0
+
+### Compatibility
+
+- EEFC NOR storage offsets and capacity are relative to the linker-reserved slice passed to `Efc::new`. Recheck callers that supplied physical addresses or assumed whole-device capacity. Reserve whole 4 KiB erase blocks and write in erased 8-byte units. The driver now uses native flash byte order. Migrate data previously written in the old big-endian word layout. [#75](https://github.com/atsam-rs/atsam4-hal/pull/75)
+
+### Added
+
+- Optional Embassy USB device, RTT-based Embassy time, and async GPIO waits on SAM4E and SAM4S. [#67](https://github.com/atsam-rs/atsam4-hal/pull/67), [#69](https://github.com/atsam-rs/atsam4-hal/pull/69), [#70](https://github.com/atsam-rs/atsam4-hal/pull/70), [#71](https://github.com/atsam-rs/atsam4-hal/pull/71), [#72](https://github.com/atsam-rs/atsam4-hal/pull/72)
+- Async controller PDC transfers and interrupt-driven target mode on SAM4E and SAM4S TWI0/TWI1, plus blocking TWI controller support on SAM4E. [#68](https://github.com/atsam-rs/atsam4-hal/pull/68), [#73](https://github.com/atsam-rs/atsam4-hal/pull/73), [#83](https://github.com/atsam-rs/atsam4-hal/pull/83)
+- Optional async SPI master PDC transfers and buffered async UART across SAM4E, SAM4N, and SAM4S. The buffered driver also supports SAM4S USART. [#76](https://github.com/atsam-rs/atsam4-hal/pull/76), [#77](https://github.com/atsam-rs/atsam4-hal/pull/77)
+- On SAM4S, async ADC acquisition, Timer Counter capture and quadrature, Wait mode, async HSMCI SD transfers, and PWM synchronization with PDC updates and fault inputs. [#78](https://github.com/atsam-rs/atsam4-hal/pull/78), [#79](https://github.com/atsam-rs/atsam4-hal/pull/79), [#80](https://github.com/atsam-rs/atsam4-hal/pull/80), [#81](https://github.com/atsam-rs/atsam4-hal/pull/81), [#82](https://github.com/atsam-rs/atsam4-hal/pull/82)
+- On SAM4E, AES, Classic CAN, DMAC transfers, and GMAC Ethernet with MII and MDIO. [#84](https://github.com/atsam-rs/atsam4-hal/pull/84), [#85](https://github.com/atsam-rs/atsam4-hal/pull/85), [#86](https://github.com/atsam-rs/atsam4-hal/pull/86), [#87](https://github.com/atsam-rs/atsam4-hal/pull/87)
+- Draft SAM4LC8C support through the `atsam4lc8c` feature. Includes 12 MHz crystal startup, PC07 output, and polled USART1 on PC26/PC27. Build-checked for `thumbv7em-none-eabi`. Hardware validation remains pending. [#91](https://github.com/atsam-rs/atsam4-hal/pull/91)
+
+### Fixed
+
+- SAM4E crystal and PLLA handoff, including the 48 MHz USB clock setup. [#74](https://github.com/atsam-rs/atsam4-hal/pull/74), [#88](https://github.com/atsam-rs/atsam4-hal/pull/88)
+- EEFC bounds, erase/write alignment, and command execution from SRAM. Unique ID and user-signature reads now use SRAM-resident Rust, removing the C sources and prebuilt archives. [#75](https://github.com/atsam-rs/atsam4-hal/pull/75), [#90](https://github.com/atsam-rs/atsam4-hal/pull/90)
+
 ## 0.4.0 (2026-12-06)
 
 ### Compatibility

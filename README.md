@@ -1,6 +1,6 @@
 # Microchip/Atmel ATSAM4 HAL for Rust
 
-This repository holds the Hardware Abstraction Layer Crate for the Microchip/Atmel `ATSAM4` microcontroller family.
+Rust hardware abstraction layer for Microchip/Atmel ATSAM4 microcontrollers. See the [changelog](CHANGELOG.md) for release notes and EEFC migration details.
 
 [![Build Status](https://github.com/atsam-rs/atsam4-hal/workflows/Rust/badge.svg)](https://github.com/atsam-rs/atsam4-hal/actions)
 [![Docs](https://docs.rs/atsam4-hal/badge.svg)](https://docs.rs/atsam4-hal/latest/)
@@ -17,6 +17,7 @@ Select exactly one device feature. The default is `atsam4e16e`. Use
 | --- | --- | --- | --- | --- |
 | SAM4E | 100-pin | `atsam4e8c`, `atsam4e16c` | `thumbv7em-none-eabihf` | None listed |
 | SAM4E | 144-pin | `atsam4e8e`, `atsam4e16e` | `thumbv7em-none-eabihf` | ATSAM4E16E on SAM4E Xplained Pro |
+| SAM4L (draft) | 100-pin | `atsam4lc8c` | `thumbv7em-none-eabi` | Untested on hardware |
 | SAM4N | 48-pin | `atsam4n8a` | `thumbv7em-none-eabi` | None listed |
 | SAM4N | 64-pin | `atsam4n8b`, `atsam4n16b` | `thumbv7em-none-eabi` | None listed |
 | SAM4N | 100-pin | `atsam4n8c`, `atsam4n16c` | `thumbv7em-none-eabi` | None listed |
@@ -24,30 +25,40 @@ Select exactly one device feature. The default is `atsam4e16e`. Use
 | SAM4S | 64-pin | `atsam4s2b`, `atsam4s4b`, `atsam4s8b`, `atsam4s16b`, `atsam4sa16b`, `atsam4sd16b`, `atsam4sd32b` | `thumbv7em-none-eabi` | ATSAM4S8B on Kira |
 | SAM4S | 100-pin | `atsam4s2c`, `atsam4s4c`, `atsam4s8c`, `atsam4s16c`, `atsam4sa16c`, `atsam4sd16c`, `atsam4sd32c` | `thumbv7em-none-eabi` | ATSAM4SD32C on SAM4S Xplained Pro |
 
-[Build CI](.github/workflows/rust.yml) runs target `cargo check` for the 25 SAM4E, SAM4N, and SAM4S
-device features, with and without `usb`. It also checks selected
-device and optional-feature combinations. The
-[host test workflow](.github/workflows/host-tests.yml) runs unit tests
-with `atsam4s8b`, `atsam4sd32c`, `atsam4e16c`, and `atsam4e16e`. The hardware
-column names the MCUs used in the board runs below.
+[Build CI](.github/workflows/rust.yml) checks the 25 SAM4E, SAM4N, and SAM4S
+device features with and without `usb`, and cross-builds the draft
+`atsam4lc8c` feature separately. The [host test workflow](.github/workflows/host-tests.yml)
+runs unit tests with `atsam4s8b`, `atsam4sd32c`, `atsam4e16c`, and `atsam4e16e`.
+The hardware column names the MCUs used in the recorded board runs.
 
-## Experimental SAM4L support
+## Draft SAM4L support
 
-Enable the main crate’s `atsam4lc8c` device feature with
-`--no-default-features` for the 100-pin ATSAM4LC8C on the SAM4L8 Xplained
-Pro. **Untested on hardware.** CI cross-builds it for `thumbv7em-none-eabi`.
+The main crate’s `atsam4lc8c` feature targets the 100-pin ATSAM4LC8C on
+the SAM4L8 Xplained Pro. **Untested on hardware.** It starts a 12 MHz
+crystal from reset, drives PC07 as a digital output, and provides polled
+USART1 on PC26/PC27. Other SAM4LC and SAM4LS devices and additional
+peripherals remain unimplemented.
 
-The crate starts a 12 MHz crystal from reset, drives PC07 as a digital
-output, and provides polled USART1 on PC26/PC27. The LED and serial echo
-example, along with build and flashing instructions, lives in
-[`sam_xplained/sam4l8_xplained_pro`](https://github.com/atsam-rs/sam_xplained/tree/master/sam4l8_xplained_pro).
-Other SAM4LC and SAM4LS devices and peripherals outside this bring-up
-scope remain unimplemented. The support tables below describe SAM4E,
-SAM4N, and SAM4S.
+Select the device in your application’s `Cargo.toml`.
+
+```toml
+atsam4-hal = { version = "0.5", default-features = false, features = ["atsam4lc8c"] }
+```
+
+To check the HAL from a source checkout, run the following.
+
+```sh
+rustup target add thumbv7em-none-eabi
+cargo check --target thumbv7em-none-eabi --no-default-features --features atsam4lc8c
+```
+
+The [SAM4L8 Xplained Pro bring-up example](https://github.com/atsam-rs/sam_xplained/tree/17fcb27320f2945ef0880807a09de15f746d6e1b/sam4l8_xplained_pro)
+builds against the integrated HAL and documents how to flash and check
+the LED and serial echo.
 
 ## HAL driver support
 
-All three families have drivers for clocks, CHIPID, GPIO, delay, watchdog,
+SAM4E, SAM4N, and SAM4S have drivers for clocks, CHIPID, GPIO, delay, watchdog,
 EEFC flash, basic RTT, UART0/1, and Timer Counter. TC0 is available across the
 matrix. TC1 is exposed on 100-pin SAM4S and SAM4N and 144-pin SAM4E. TC2 is
 exposed on 144-pin SAM4E. The drivers provide applicable embedded-hal 1.0 or
@@ -102,10 +113,10 @@ items describe cases beyond those runs.
 | --- | --- | --- |
 | SAM4S Xplained Pro — USB and serial buses | USB CDC, Embassy USB control/bulk/interrupt and reset recovery, SPI master loopback and async PDC transfers with OLED1, UART0 and USART1 async loopback, SSC loopback. Both TWI controllers passed reads, writes, and repeated START as controller and target at 25 kHz. [#65](https://github.com/atsam-rs/atsam4-hal/pull/65), [#67](https://github.com/atsam-rs/atsam4-hal/pull/67), [#76](https://github.com/atsam-rs/atsam4-hal/pull/76), [#77](https://github.com/atsam-rs/atsam4-hal/pull/77), [#83](https://github.com/atsam-rs/atsam4-hal/pull/83) | External SPI slave and decoded selects, plus external USART TX/RX. |
 | SAM4S Xplained Pro — analog, timing and power | ADC PDC sequencing, streaming and overrun recovery, DAC0 timer-triggered PDC completion, CRC, RTC ticking, RTT-backed Embassy time, GPIO waits, TC capture and quadrature, PWM synchronized output and fault/underrun recovery, and Wait mode wake via RTC and RTT. [#65](https://github.com/atsam-rs/atsam4-hal/pull/65), [#69](https://github.com/atsam-rs/atsam4-hal/pull/69), [#70](https://github.com/atsam-rs/atsam4-hal/pull/70), [#78](https://github.com/atsam-rs/atsam4-hal/pull/78), [#79](https://github.com/atsam-rs/atsam4-hal/pull/79), [#80](https://github.com/atsam-rs/atsam4-hal/pull/80), [#82](https://github.com/atsam-rs/atsam4-hal/pull/82) | DAC analog waveform and DAC1, RTC calendar write/readback and alarm IRQ in active mode, forced TC capture overrun and quadrature wrap, and Wait mode with external wake pins, USB suspend/resume, and a flash-resident application. |
-| SAM4S Xplained Pro — storage | EEFC dual-bank scratch erase/write/read with restoration, native SD and 4-bit async PDC single- and multi-block read/write and cancellation. [#65](https://github.com/atsam-rs/atsam4-hal/pull/65), [#75](https://github.com/atsam-rs/atsam4-hal/pull/75), [#81](https://github.com/atsam-rs/atsam4-hal/pull/81) | SD in 1-bit mode. |
+| SAM4S Xplained Pro — storage | EEFC dual-bank scratch erase/write/read with restoration, Rust-only unique ID and signature reads, native SD and 4-bit async PDC single- and multi-block read/write and cancellation. [#65](https://github.com/atsam-rs/atsam4-hal/pull/65), [#75](https://github.com/atsam-rs/atsam4-hal/pull/75), [#81](https://github.com/atsam-rs/atsam4-hal/pull/81), [#90](https://github.com/atsam-rs/atsam4-hal/pull/90) | SD in 1-bit mode and EEFC special reads with swapped banks. |
 | Kira | TWI0 PDC wrote a 193-byte frame and read back LED controller registers. [#68](https://github.com/atsam-rs/atsam4-hal/pull/68) | Successful TWI1 transfer. |
-| SAM4E Xplained Pro — Embassy | RTT time and GPIO waits, TWI0/1 NACK and timeout recovery, and 48 MHz USB clock configuration. [#71](https://github.com/atsam-rs/atsam4-hal/pull/71), [#72](https://github.com/atsam-rs/atsam4-hal/pull/72), [#73](https://github.com/atsam-rs/atsam4-hal/pull/73), [#74](https://github.com/atsam-rs/atsam4-hal/pull/74) | TWI transfers with a responding peer and target mode. USB host enumeration, echo and reconnect. |
-| SAM4E Xplained Pro — SAM4E peripherals | AES known-answer vectors, CAN1 frame queueing, DMAC SRAM and peripheral transfers plus bus-error recovery, and GMAC 100 Mbps full-duplex MII loopback and UDP echo through a switch. [#84](https://github.com/atsam-rs/atsam4-hal/pull/84), [#85](https://github.com/atsam-rs/atsam4-hal/pull/85), [#86](https://github.com/atsam-rs/atsam4-hal/pull/86), [#87](https://github.com/atsam-rs/atsam4-hal/pull/87) | CAN0 and CAN1 peer ACK, transmit and receive with standard, extended and remote frames. |
+| SAM4E Xplained Pro — Embassy | RTT time and GPIO waits, TWI0/1 NACK and timeout recovery, and 48 MHz USB clock configuration, including repeated initialization starting on PLLA. [#71](https://github.com/atsam-rs/atsam4-hal/pull/71), [#72](https://github.com/atsam-rs/atsam4-hal/pull/72), [#73](https://github.com/atsam-rs/atsam4-hal/pull/73), [#74](https://github.com/atsam-rs/atsam4-hal/pull/74), [#88](https://github.com/atsam-rs/atsam4-hal/pull/88) | TWI transfers with a responding peer and target mode. USB host enumeration, echo and reconnect. |
+| SAM4E Xplained Pro — SAM4E peripherals | AES known-answer vectors, CAN1 frame queueing, Rust-only EEFC unique ID and signature reads, DMAC SRAM and peripheral transfers plus bus-error recovery, and GMAC 100 Mbps full-duplex MII loopback and UDP echo through a switch. [#84](https://github.com/atsam-rs/atsam4-hal/pull/84), [#85](https://github.com/atsam-rs/atsam4-hal/pull/85), [#86](https://github.com/atsam-rs/atsam4-hal/pull/86), [#87](https://github.com/atsam-rs/atsam4-hal/pull/87), [#90](https://github.com/atsam-rs/atsam4-hal/pull/90) | CAN0 and CAN1 peer ACK, transmit and receive with standard, extended and remote frames. |
 
 Board support crates and examples are available in
 [`sam_xplained`](https://github.com/atsam-rs/sam_xplained).
@@ -117,8 +128,8 @@ Board support crates and examples are available in
 Enable `embassy-usb` or the `embassy` alias to use
 `atsam4_hal::udp::embassy::Driver` with Embassy USB 0.6. The driver supports
 full-speed control, bulk, and interrupt transfers. The `usb` feature
-also exposes the usb-device 0.3 API. Both USB stacks can be built together. One driver takes ownership of the UDP peripheral at
-runtime.
+also exposes the usb-device 0.3 API. Both USB stacks can be built together. One driver
+takes ownership of the UDP peripheral at runtime.
 
 Give the driver a mutable `State`, the UDP peripheral, the UDP clock, and
 the system-function USB pins. Route the board's UDP interrupt to
