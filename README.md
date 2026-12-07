@@ -24,7 +24,7 @@ Select exactly one device feature. The default is `atsam4e16e`. Use
 | SAM4S | 64-pin | `atsam4s2b`, `atsam4s4b`, `atsam4s8b`, `atsam4s16b`, `atsam4sa16b`, `atsam4sd16b`, `atsam4sd32b` | `thumbv7em-none-eabi` | ATSAM4S8B on Kira |
 | SAM4S | 100-pin | `atsam4s2c`, `atsam4s4c`, `atsam4s8c`, `atsam4s16c`, `atsam4sa16c`, `atsam4sd16c`, `atsam4sd32c` | `thumbv7em-none-eabi` | ATSAM4SD32C on SAM4S Xplained Pro |
 
-[Build CI](.github/workflows/rust.yml) runs target `cargo check` for all 25
+[Build CI](.github/workflows/rust.yml) runs target `cargo check` for the 25 SAM4E, SAM4N, and SAM4S
 device features, with and without `usb`. It also checks selected
 device and optional-feature combinations. The
 [host test workflow](.github/workflows/host-tests.yml) runs unit tests
@@ -33,14 +33,14 @@ column names the MCUs used in the board runs below.
 
 ## Experimental SAM4L support
 
-The `atsam4l-hal` companion crate in [`sam4l/`](sam4l/Cargo.toml) targets
-the 100-pin ATSAM4LC8C on the SAM4L8 Xplained Pro. **Untested on hardware.**
-CI cross-builds the HAL for `thumbv7em-none-eabi`.
+Enable the main crate’s `atsam4lc8c` device feature with
+`--no-default-features` for the 100-pin ATSAM4LC8C on the SAM4L8 Xplained
+Pro. **Untested on hardware.** CI cross-builds it for `thumbv7em-none-eabi`.
 
 The crate starts a 12 MHz crystal from reset, drives PC07 as a digital
 output, and provides polled USART1 on PC26/PC27. The LED and serial echo
 example, along with build and flashing instructions, lives in
-[`sam_xplained/sam4l8_xplained_pro`](https://github.com/atsam-rs/sam_xplained/tree/sam4l8-xplained-pro/sam4l8_xplained_pro).
+[`sam_xplained/sam4l8_xplained_pro`](https://github.com/atsam-rs/sam_xplained/tree/master/sam4l8_xplained_pro).
 Other SAM4LC and SAM4LS devices and peripherals outside this bring-up
 scope remain unimplemented. The support tables below describe SAM4E,
 SAM4N, and SAM4S.

@@ -55,10 +55,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: thumbv7em-none-eabi
-          components: clippy, rustfmt
-      - run: cargo fmt --manifest-path sam4l/Cargo.toml --check
-      - run: cargo clippy --manifest-path sam4l/Cargo.toml --target thumbv7em-none-eabi --lib --features rt -- -D warnings
-      - run: cargo build --manifest-path sam4l/Cargo.toml --target thumbv7em-none-eabi --lib
+          components: clippy
+      - run: cargo clippy --target thumbv7em-none-eabi --lib --no-default-features --features atsam4lc8c -- -D warnings
+      - run: cargo build --target thumbv7em-none-eabi --lib --no-default-features --features atsam4lc8c
 
   embassy-usb:
     name: Embassy USB
