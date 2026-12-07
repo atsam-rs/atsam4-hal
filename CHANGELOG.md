@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.5.1
+
+### Added
+
+- Embassy USB endpoint state queries and halt controls for adapters using newer Embassy USB APIs. Verified USB halt and recovery in both endpoint directions on Kira (ATSAM4S8B). [#93](https://github.com/atsam-rs/atsam4-hal/pull/93)
+
+### Fixed
+
+- TWI PDC writes load the final byte before issuing STOP. Verified register initialization and full LED PWM transfers on Kira's two IS31FL3733 buses. [#94](https://github.com/atsam-rs/atsam4-hal/pull/94)
+
 ## 0.5.0
 
 ### Compatibility
