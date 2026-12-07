@@ -31,6 +31,43 @@ device and optional-feature combinations. The
 with `atsam4s8b`, `atsam4sd32c`, `atsam4e16c`, and `atsam4e16e`. The hardware
 column names the MCUs used in the board runs below.
 
+## Experimental SAM4L support
+
+The `atsam4l-hal` companion crate in [`sam4l/`](sam4l/Cargo.toml) targets
+the 100-pin ATSAM4LC8C on the SAM4L8 Xplained Pro. **Untested on hardware.**
+CI cross-builds the board example for `thumbv7em-none-eabi`.
+
+The crate starts the board’s 12 MHz crystal from reset, drives PC07
+as a digital output, and provides polled USART1 on PC26/PC27. The example
+blinks LED0 and echoes bytes through the EDBG virtual COM port. Other SAM4LC
+and SAM4LS devices and peripheral drivers beyond this bring-up scope remain
+unimplemented. The support tables below describe SAM4E, SAM4N, and SAM4S.
+
+Build the example from the repository root.
+
+```sh
+rustup target add thumbv7em-none-eabi
+cargo build --manifest-path sam4l/Cargo.toml --target thumbv7em-none-eabi \
+  --features sam4l8-xplained-pro --example sam4l8_xplained_pro
+```
+
+The ELF is at
+`sam4l/target/thumbv7em-none-eabi/debug/examples/sam4l8_xplained_pro`.
+On a SAM4L8 Xplained Pro, connect DEBUG USB and program the ELF over SWD
+using EDBG. With OpenOCD and the board configuration installed, run the
+following from the repository root.
+
+```sh
+openocd -f board/atmel_sam4l8_xplained_pro.cfg \
+  -c "program sam4l/target/thumbv7em-none-eabi/debug/examples/sam4l8_xplained_pro verify reset exit"
+```
+
+For hardware qualification, open the EDBG serial port at 115200 baud, 8N1,
+with local echo disabled. Reset the MCU. LED0 should change state every
+half-second, the port should print a startup banner, and bytes sent to it
+should return unchanged. The [board user guide](https://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-42103-SAM4L8-Xplained-Pro_User-Guide.pdf)
+maps LED0, EDBG, and the virtual COM port pins.
+
 ## HAL driver support
 
 All three families have drivers for clocks, CHIPID, GPIO, delay, watchdog,

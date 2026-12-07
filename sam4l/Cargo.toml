@@ -1,0 +1,23 @@
+[package]
+name = "atsam4l-hal"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Experimental HAL for the ATSAM4LC8C microcontroller"
+publish = false
+
+[dependencies]
+atsam4lc8c-pac = { version = "0.3.3", features = ["critical-section"] }
+cortex-m = { version = "0.7.7", features = ["critical-section-single-core"] }
+embedded-hal = "1.0"
+embedded-hal-nb = "1.0"
+
+[dev-dependencies]
+cortex-m-rt = "0.7.3"
+
+[features]
+sam4l8-xplained-pro = ["atsam4lc8c-pac/rt"]
+
+[[example]]
+name = "sam4l8_xplained_pro"
+required-features = ["sam4l8-xplained-pro"]
