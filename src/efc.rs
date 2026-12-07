@@ -126,24 +126,6 @@ const FLASH_PARAMS: FlashParameters = FlashParameters {
     flash1_size: 0x00100000,
 };
 
-extern "C" {
-    /// RAM Function needed for certain EFC accesses (unique id and signature section)
-    /// It's currently not possible to do this with pure rust as there can be no flash accesses
-    /// while this function is executing.
-    /// See: https://github.com/rust-embedded/cortex-m-rt/issues/42#issuecomment-559061416
-    ///
-    /// Will always return 0 unless the input buf is null
-    fn efc_perform_read_sequence(
-        efc: *const u32,
-        cmd_st: u32,
-        cmd_sp: u32,
-        buf: *mut u32,
-        size: u32,
-        flash_addr: *mut u32,
-    ) -> u32;
-
-}
-
 // The controller cannot serve flash accesses until FRDY returns. Keep the
 // complete command-and-poll sequence in SRAM, including in debug builds.
 #[cfg(target_arch = "arm")]
@@ -171,6 +153,76 @@ unsafe fn efc_perform_fcr(efc: *const u32, command: u32) -> u32 {
 #[cfg(not(target_arch = "arm"))]
 unsafe fn efc_perform_fcr(_efc: *const u32, _command: u32) -> u32 {
     unreachable!("EEFC commands require an ATSAM4 target")
+}
+
+// While FRDY is low, flash exposes the special read window. Keep the
+// entire transaction in SRAM, with no calls or data fetches from flash
+// other than the requested words.
+#[cfg(target_arch = "arm")]
+#[inline(never)]
+#[link_section = ".data.ramfunc"]
+unsafe fn efc_read_words(
+    efc: *const u32,
+    start_command: u32,
+    stop_command: u32,
+    destination: *mut u32,
+    words: usize,
+    source: *const u32,
+) -> u32 {
+    let status: u32;
+    unsafe {
+        core::arch::asm!(
+            // Disable sequential read optimization for the special window.
+            "ldr {saved_mode}, [{efc}]",
+            "orr {scratch}, {saved_mode}, #0x10000",
+            "str {scratch}, [{efc}]",
+            "str {start_command}, [{efc}, #4]",
+            "2:",
+            "ldr {status}, [{efc}, #8]",
+            "tst {status}, #1",
+            "beq 3f",
+            // A rejected start command leaves FRDY set. Return its error.
+            "tst {status}, #0x0e",
+            "bne 5f",
+            "b 2b",
+            "3:",
+            "ldr {scratch}, [{source}], #4",
+            "str {scratch}, [{destination}], #4",
+            "subs {words}, #1",
+            "bne 3b",
+            "str {stop_command}, [{efc}, #4]",
+            "4:",
+            "ldr {status}, [{efc}, #8]",
+            "tst {status}, #1",
+            "beq 4b",
+            "5:",
+            "str {saved_mode}, [{efc}]",
+            "dsb",
+            efc = in(reg) efc,
+            start_command = in(reg) start_command,
+            stop_command = in(reg) stop_command,
+            source = inout(reg) source => _,
+            destination = inout(reg) destination => _,
+            words = inout(reg) words => _,
+            saved_mode = out(reg) _,
+            scratch = out(reg) _,
+            status = out(reg) status,
+            options(nostack),
+        );
+    }
+    status
+}
+
+#[cfg(not(target_arch = "arm"))]
+unsafe fn efc_read_words(
+    _efc: *const u32,
+    _start_command: u32,
+    _stop_command: u32,
+    _destination: *mut u32,
+    _words: usize,
+    _source: *const u32,
+) -> u32 {
+    unreachable!("EEFC reads require an ATSAM4 target")
 }
 
 /// Interface to an EFC instance
@@ -509,23 +561,27 @@ impl Efc {
         self.is_gpnvm_set(0)
     }
 
-    /// Read the flash unique ID
+    /// Read the flash unique ID.
+    ///
+    /// If the application enables CMCC, disable it before entering the flash
+    /// read sequence so the special flash window cannot hit a cached code line.
     pub fn read_unique_id(&self) -> Result<[u32; 4], EfcError> {
         // Read into uid
         let mut uid: [u32; 4] = [0; 4];
         self.efc_perform_read_sequence(
-            0,
             efc::fcr::FCMD_AW::STUI,
             efc::fcr::FCMD_AW::SPUI,
             &mut uid,
             4,
         )?;
 
-        // Prepare id as an arry of 32-bit values
         Ok(uid)
     }
 
-    /// Read the flash user signature
+    /// Read the flash user signature.
+    ///
+    /// If the application enables CMCC, disable it before entering the flash
+    /// read sequence so the special flash window cannot hit a cached code line.
     pub fn read_user_signature(&self, data: &mut [u32], len: usize) -> Result<(), EfcError> {
         // Make sure we're only reading at most 512 bytes
         if len > USER_SIG_FLASH_SIZE as usize / core::mem::size_of::<u32>() {
@@ -533,13 +589,7 @@ impl Efc {
         }
 
         // Read user signature into the buffer
-        self.efc_perform_read_sequence(
-            0,
-            efc::fcr::FCMD_AW::STUS,
-            efc::fcr::FCMD_AW::SPUS,
-            data,
-            len,
-        )
+        self.efc_perform_read_sequence(efc::fcr::FCMD_AW::STUS, efc::fcr::FCMD_AW::SPUS, data, len)
     }
 
     /// Write the flash user signature
@@ -549,14 +599,7 @@ impl Efc {
             return Err(EfcError::InvalidUserSignatureSizeError);
         }
 
-        #[cfg(feature = "atsam4sd")]
-        let address = if self.is_gpnvm_set(2)? {
-            FLASH_PARAMS.flash1_addr
-        } else {
-            FLASH_PARAMS.flash0_addr
-        };
-        #[cfg(not(feature = "atsam4sd"))]
-        let address = FLASH_PARAMS.flash0_addr;
+        let address = self.flash0_address()?;
 
         // Initialize the full bank-0 latch even when NOR storage uses a different region.
         let words = data.iter().copied().chain(core::iter::repeat(u32::MAX));
@@ -643,7 +686,10 @@ impl Efc {
         // Call RAM function
         let status = interrupt::free(|_| unsafe { efc_perform_fcr(efc_ptr, fcr_cmd) });
 
-        // Check for a command error
+        Self::check_status(status)
+    }
+
+    fn check_status(status: u32) -> Result<(), EfcError> {
         if status & (1 << 1) != 0 {
             Err(EfcError::CommandError)
         } else if status & (1 << 2) != 0 {
@@ -655,72 +701,48 @@ impl Efc {
         }
     }
 
-    /// Perform read sequence
-    /// Supported sequences are read Unique ID and read User Signature
-    ///
-    /// NOTE: This function uses a RAM function written in C.
+    // This is the logical address of the physical plane attached to EFC0.
+    fn flash0_address(&self) -> Result<u32, EfcError> {
+        #[cfg(feature = "atsam4sd")]
+        if self.is_gpnvm_set(2)? {
+            return Ok(FLASH_PARAMS.flash1_addr);
+        }
+        Ok(FLASH_PARAMS.flash0_addr)
+    }
+
+    /// Read the unique ID or user signature from the bank-zero controller.
     fn efc_perform_read_sequence(
         &self,
-        bank: u8,
         start_cmd: efc::fcr::FCMD_AW,
         stop_cmd: efc::fcr::FCMD_AW,
-        bytes: &mut [u32],
+        words: &mut [u32],
         len: usize,
     ) -> Result<(), EfcError> {
-        // Check incoming buffer size
-        if bytes.len() < len {
+        if words.len() < len {
             return Err(EfcError::InvalidBufferSizeError);
         }
+        if len == 0 {
+            return Ok(());
+        }
 
-        // Run RAM function version of the command as we cannot read from flash for any reason
-        // until the EEFC mode sequence has finished.
-        #[cfg(not(feature = "atsam4sd"))]
-        let status = {
-            let _ = bank;
+        let address = self.flash0_address()?;
+        let key = (efc::fcr::FKEY_AW::PASSWD as u32) << 24;
+        let status = interrupt::free(|_| {
+            cortex_m::asm::dsb();
+            cortex_m::asm::isb();
+            // The count is nonzero and bounded by the destination slice.
             unsafe {
-                efc_perform_read_sequence(
+                efc_read_words(
                     EFC::PTR as *const _,
-                    start_cmd as u32,
-                    stop_cmd as u32,
-                    bytes.as_mut_ptr(),
-                    len as u32,
-                    FLASH_PARAMS.flash0_addr as *mut _,
+                    key | start_cmd as u32,
+                    key | stop_cmd as u32,
+                    words.as_mut_ptr(),
+                    len,
+                    address as *const u32,
                 )
             }
-        };
-        #[cfg(feature = "atsam4sd")]
-        let status = {
-            unsafe {
-                if bank == 0 {
-                    efc_perform_read_sequence(
-                        EFC::PTR as *const _,
-                        start_cmd as u32,
-                        stop_cmd as u32,
-                        bytes.as_mut_ptr(),
-                        len as u32,
-                        FLASH_PARAMS.flash0_addr as *mut _,
-                    )
-                } else if bank == 1 {
-                    efc_perform_read_sequence(
-                        EFC1::PTR as *const _,
-                        start_cmd as u32,
-                        stop_cmd as u32,
-                        bytes.as_mut_ptr(),
-                        len as u32,
-                        FLASH_PARAMS.flash1_addr as *mut _,
-                    )
-                } else {
-                    return Err(EfcError::InvalidFlashBank);
-                }
-            }
-        };
-
-        if status != 0 {
-            // The only possible error is a null pointer check for bytes buffer
-            Err(EfcError::InvalidBufferSizeError)
-        } else {
-            Ok(())
-        }
+        });
+        Self::check_status(status)
     }
 }
 

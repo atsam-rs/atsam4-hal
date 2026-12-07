@@ -182,7 +182,9 @@ range to code expecting async NOR flash. Programming and erasing still block
 the executor until the controller completes the command. The command and
 ready check run from SRAM with interrupts masked. If your application
 enables the flash cache, follow the chip's cache maintenance requirements
-after programming or erasing.
+after programming or erasing. Unique ID and user signature reads also run
+from SRAM with interrupts masked. Disable CMCC, if enabled, before a
+special read so the flash window is read from the controller.
 
 ### Async SPI with PDC
 
