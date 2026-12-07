@@ -278,7 +278,7 @@ impl<'d> driver::Driver<'d> for Driver<'d> {
         )?;
         Ok(InEndpoint {
             info,
-            _state: PhantomData,
+            state: self.state,
         })
     }
 
@@ -321,6 +321,11 @@ pub struct Bus<'d> {
 }
 
 impl Bus<'_> {
+    /// Return whether the hardware has enabled the selected endpoint.
+    pub fn endpoint_is_enabled(&self, address: EndpointAddress) -> bool {
+        endpoint_status(address.index(), ENABLED)
+    }
+
     fn disconnect(&mut self) {
         if !self.enabled {
             return;
@@ -439,41 +444,44 @@ impl driver::Bus for Bus<'_> {
     }
 
     fn endpoint_set_stalled(&mut self, addr: EndpointAddress, stalled: bool) {
-        let index = addr.index();
-        if index >= NUM_ENDPOINTS {
-            return;
-        }
-        free(|cs| {
-            UDP::borrow_unchecked(|udp| {
-                let csr = udp.csr()[index].read().bits();
-                if stalled {
-                    update_csr(udp, index, FORCE_STALL, 0);
-                } else if index != 0 && csr & (ENABLED | FORCE_STALL) == (ENABLED | FORCE_STALL) {
-                    // Reset the FIFO and the data toggle to DATA0 after CLEAR_FEATURE.
-                    self.state.with_bus(cs, |bus| {
-                        bus.endpoints[index].borrow(cs).borrow_mut().reset()
-                    });
-                    mask(udp, 1 << index, false);
-                } else {
-                    update_csr(udp, index, 0, FORCE_STALL | STALL_SENT);
-                }
-                wake(cs, index);
-            })
-        });
+        set_stalled(self.state, addr.index(), stalled);
     }
 
     fn endpoint_is_stalled(&mut self, addr: EndpointAddress) -> bool {
-        addr.index() < NUM_ENDPOINTS
-            && free(|_| {
-                UDP::borrow_unchecked(|udp| {
-                    udp.csr()[addr.index()].read().bits() & FORCE_STALL != 0
-                })
-            })
+        endpoint_status(addr.index(), FORCE_STALL)
     }
 
     async fn remote_wakeup(&mut self) -> Result<(), Unsupported> {
         Err(Unsupported)
     }
+}
+
+fn endpoint_status(index: usize, status: u32) -> bool {
+    index < NUM_ENDPOINTS
+        && free(|_| UDP::borrow_unchecked(|udp| udp.csr()[index].read().bits() & status != 0))
+}
+
+fn set_stalled(state: &State, index: usize, stalled: bool) {
+    if index >= NUM_ENDPOINTS {
+        return;
+    }
+    free(|cs| {
+        UDP::borrow_unchecked(|udp| {
+            let csr = udp.csr()[index].read().bits();
+            if stalled {
+                update_csr(udp, index, FORCE_STALL, 0);
+            } else if index != 0 && csr & (ENABLED | FORCE_STALL) == (ENABLED | FORCE_STALL) {
+                // Reset the FIFO and the data toggle to DATA0 after CLEAR_FEATURE.
+                state.with_bus(cs, |bus| {
+                    bus.endpoints[index].borrow(cs).borrow_mut().reset()
+                });
+                mask(udp, 1 << index, false);
+            } else {
+                update_csr(udp, index, 0, FORCE_STALL | STALL_SENT);
+            }
+            wake(cs, index);
+        })
+    });
 }
 
 fn pipe_aborted(udp: &UDP, index: usize) -> bool {
@@ -501,6 +509,23 @@ fn wait_enabled(index: usize) -> impl core::future::Future<Output = ()> {
 pub struct OutEndpoint<'d> {
     info: EndpointInfo,
     state: &'d State,
+}
+
+impl OutEndpoint<'_> {
+    /// Return whether the hardware has enabled this endpoint.
+    pub fn is_enabled(&self) -> bool {
+        endpoint_status(self.info.addr.index(), ENABLED)
+    }
+
+    /// Return whether this endpoint is halted.
+    pub fn is_stalled(&self) -> bool {
+        endpoint_status(self.info.addr.index(), FORCE_STALL)
+    }
+
+    /// Set or clear halt using the same UDP handling as the bus API.
+    pub fn set_stalled(&mut self, stalled: bool) {
+        set_stalled(self.state, self.info.addr.index(), stalled);
+    }
 }
 
 impl driver::Endpoint for OutEndpoint<'_> {
@@ -547,7 +572,24 @@ impl driver::EndpointOut for OutEndpoint<'_> {
 /// USB IN endpoint. One packet at a time is queued in hardware.
 pub struct InEndpoint<'d> {
     info: EndpointInfo,
-    _state: PhantomData<&'d State>,
+    state: &'d State,
+}
+
+impl InEndpoint<'_> {
+    /// Return whether the hardware has enabled this endpoint.
+    pub fn is_enabled(&self) -> bool {
+        endpoint_status(self.info.addr.index(), ENABLED)
+    }
+
+    /// Return whether this endpoint is halted.
+    pub fn is_stalled(&self) -> bool {
+        endpoint_status(self.info.addr.index(), FORCE_STALL)
+    }
+
+    /// Set or clear halt using the same UDP handling as the bus API.
+    pub fn set_stalled(&mut self, stalled: bool) {
+        set_stalled(self.state, self.info.addr.index(), stalled);
+    }
 }
 
 impl driver::Endpoint for InEndpoint<'_> {
