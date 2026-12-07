@@ -6,12 +6,12 @@
 //!
 //! # Usage
 //!
-//! To build applications (binary crates) using this crate follow the [cortex-m-quickstart]
-//! instructions and add this crate as a dependency in step number 5 and make sure you enable the
-//! "rt" Cargo feature of this crate.
+//! Enable the Cargo feature for your device. The default is `atsam4e16e`.
+//! Disable default features when selecting another device. Each device feature
+//! enables its PAC's interrupt vectors and critical-section support.
+//! See the [README] for device features, targets, and hardware validation.
 //!
-//! [cortex-m-quickstart]: https://docs.rs/cortex-m-quickstart/~0.3
-//!
+//! [README]: https://github.com/atsam-rs/atsam4-hal#supported-devices
 
 //#![deny(missing_docs)]
 #![no_std]

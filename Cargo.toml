@@ -1,6 +1,6 @@
 [package]
 name = "atsam4-hal"
-version = "0.4.0"
+version = "0.5.0"
 authors = ["John W. Terrell <john@coolpeoplenetworks.com>", "Jacob Alexander <haata@kiibohd.com>"]
 edition = "2021"
 description = "HAL for the ATSAM4 microcontrollers"
@@ -8,6 +8,10 @@ keywords = ["arm", "cortex-m", "atsam4", "hal"]
 categories = ["embedded", "hardware-support", "no-std"]
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/atsam-rs/atsam4-hal"
+
+[package.metadata.docs.rs]
+default-target = "thumbv7em-none-eabihf"
+features = ["embassy-usb", "embassy-time-rtt", "gpio-async", "serial-async", "spi-async", "twi-pdc"]
 
 [dependencies]
 cortex-m = { version = "0.7.10", features = ["critical-section-single-core"] }
