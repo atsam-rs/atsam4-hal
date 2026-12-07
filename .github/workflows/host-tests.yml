@@ -1,0 +1,17 @@
+name: HAL host unit tests
+
+on: [push, pull_request]
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        mcu: [atsam4s8b, atsam4sd32c, atsam4e16c, atsam4e16e]
+    steps:
+      - uses: actions/checkout@v3
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run unit tests
+        env:
+          CARGO_ENCODED_RUSTFLAGS: ''
+        run: cargo test --lib --target x86_64-unknown-linux-gnu --no-default-features --features ${{ matrix.mcu }}
