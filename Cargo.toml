@@ -36,6 +36,9 @@ atsam4e8e-pac = { version = "0.3.1", optional = true }
 atsam4e16c-pac = { version = "0.3.1", optional = true }
 atsam4e16e-pac = { version = "0.3.1", optional = true }
 
+# atsam4l
+atsam4lc8c-pac = { version = "0.3.3", optional = true }
+
 # atsam4n
 atsam4n8a-pac = { version = "0.3.1", optional = true }
 atsam4n8b-pac = { version = "0.3.1", optional = true }
@@ -90,6 +93,9 @@ atsam4e8c = ["atsam4e", "atsam4e_c", "atsam4e8c-pac", "atsam4e8c-pac/rt", "atsam
 atsam4e8e = ["atsam4e", "atsam4e_e", "atsam4e8e-pac", "atsam4e8e-pac/rt", "atsam4e8e-pac/critical-section"]
 atsam4e16c = ["atsam4e", "atsam4e_c", "atsam4e16c-pac", "atsam4e16c-pac/rt", "atsam4e16c-pac/critical-section"]
 atsam4e16e = ["atsam4e", "atsam4e_e", "atsam4e16e-pac", "atsam4e16e-pac/rt", "atsam4e16e-pac/critical-section"]
+
+# atsam4l
+atsam4lc8c = ["atsam4lc8c-pac", "atsam4lc8c-pac/rt", "atsam4lc8c-pac/critical-section"]
 
 # atsam4n
 atsam4n = []

@@ -2,9 +2,11 @@
 
 use core::convert::Infallible;
 
-use embedded_hal::digital::{ErrorType, OutputPin, PinState};
-
-use crate::{clock::Clocks, pac::GPIO};
+use crate::{
+    clock::Clocks,
+    hal_1::digital::{ErrorType, OutputPin, PinState},
+    pac::GPIO,
+};
 
 pub struct Gpio {
     gpio: GPIO,

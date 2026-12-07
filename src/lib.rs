@@ -29,6 +29,28 @@ pub use atsam4e8c_pac as pac;
 #[cfg(feature = "atsam4e8e")]
 pub use atsam4e8e_pac as pac;
 
+#[cfg(all(
+    feature = "atsam4lc8c",
+    any(feature = "atsam4e", feature = "atsam4n", feature = "atsam4s")
+))]
+compile_error!("Select only one device feature. Use --no-default-features with atsam4lc8c.");
+
+#[cfg(all(
+    feature = "atsam4lc8c",
+    not(any(feature = "atsam4e", feature = "atsam4n", feature = "atsam4s"))
+))]
+pub use atsam4lc8c_pac as pac;
+#[cfg(all(
+    feature = "atsam4lc8c",
+    not(any(feature = "atsam4e", feature = "atsam4n", feature = "atsam4s"))
+))]
+mod sam4l;
+#[cfg(all(
+    feature = "atsam4lc8c",
+    not(any(feature = "atsam4e", feature = "atsam4n", feature = "atsam4s"))
+))]
+pub use sam4l::{clock, gpio, serial};
+
 #[cfg(feature = "atsam4n16b")]
 pub use atsam4n16b_pac as pac;
 #[cfg(feature = "atsam4n16c")]
@@ -73,6 +95,7 @@ pub use atsam4sd32b_pac as pac;
 #[cfg(feature = "atsam4sd32c")]
 pub use atsam4sd32c_pac as pac;
 
+#[cfg(any(feature = "atsam4e", feature = "atsam4n", feature = "atsam4s"))]
 use core::mem;
 
 #[cfg(feature = "atsam4s")]
@@ -84,28 +107,38 @@ pub mod aes;
 pub mod adc;
 #[cfg(feature = "atsam4s")]
 pub mod backup;
-#[cfg(feature = "serial-async")]
+#[cfg(all(
+    feature = "serial-async",
+    any(feature = "atsam4e", feature = "atsam4n", feature = "atsam4s")
+))]
 pub mod buffered_serial;
 #[cfg(any(feature = "atsam4sa", feature = "atsam4sd"))]
 pub mod cache;
 #[cfg(feature = "atsam4e")]
 pub mod can;
+#[cfg(any(feature = "atsam4e", feature = "atsam4n", feature = "atsam4s"))]
 pub mod chipid;
+#[cfg(any(feature = "atsam4e", feature = "atsam4n", feature = "atsam4s"))]
 pub mod clock;
 #[cfg(feature = "atsam4s")]
 pub mod crccu;
 #[cfg(all(feature = "atsam4s", not(feature = "atsam4s_a")))]
 pub mod dacc;
+#[cfg(any(feature = "atsam4e", feature = "atsam4n", feature = "atsam4s"))]
 pub mod delay;
 #[cfg(feature = "atsam4e")]
 pub mod dmac;
+#[cfg(any(feature = "atsam4e", feature = "atsam4n", feature = "atsam4s"))]
 pub mod efc;
 #[cfg(feature = "atsam4e")]
 pub mod gmac;
+#[cfg(any(feature = "atsam4e", feature = "atsam4n", feature = "atsam4s"))]
 pub mod gpio;
 #[cfg(all(feature = "atsam4s", not(feature = "atsam4s_a")))]
 pub mod hsmci;
+#[cfg(any(feature = "atsam4e", feature = "atsam4n", feature = "atsam4s"))]
 pub mod pdc;
+#[cfg(any(feature = "atsam4e", feature = "atsam4n", feature = "atsam4s"))]
 pub mod prelude;
 #[cfg(feature = "atsam4s")]
 pub mod pwm;
@@ -113,14 +146,19 @@ pub mod pwm;
 pub mod reset;
 #[cfg(feature = "atsam4s")]
 pub mod rtc;
+#[cfg(any(feature = "atsam4e", feature = "atsam4n", feature = "atsam4s"))]
 pub mod rtt;
+#[cfg(any(feature = "atsam4e", feature = "atsam4n", feature = "atsam4s"))]
 pub mod serial;
+#[cfg(any(feature = "atsam4e", feature = "atsam4n", feature = "atsam4s"))]
 pub mod spi;
 #[cfg(feature = "atsam4s")]
 pub mod ssc;
+#[cfg(any(feature = "atsam4e", feature = "atsam4n", feature = "atsam4s"))]
 pub mod static_memory_controller;
 #[cfg(feature = "atsam4s")]
 pub mod supply;
+#[cfg(any(feature = "atsam4e", feature = "atsam4n", feature = "atsam4s"))]
 pub mod timer;
 #[cfg(any(feature = "atsam4e", feature = "atsam4s"))]
 pub mod twi;
@@ -128,16 +166,20 @@ pub mod twi;
 pub mod udp;
 #[cfg(feature = "atsam4s")]
 pub mod usart;
+#[cfg(any(feature = "atsam4e", feature = "atsam4n", feature = "atsam4s"))]
 pub mod watchdog;
 
+#[cfg(any(feature = "atsam4e", feature = "atsam4n", feature = "atsam4s"))]
 mod sealed;
 
+#[cfg(any(feature = "atsam4e", feature = "atsam4n", feature = "atsam4s"))]
 /// Borrows a peripheral without checking if it has already been taken
 /// # Safety
 unsafe trait BorrowUnchecked {
     fn borrow_unchecked<T>(f: impl FnOnce(&mut Self) -> T) -> T;
 }
 
+#[cfg(any(feature = "atsam4e", feature = "atsam4n", feature = "atsam4s"))]
 macro_rules! borrow_unchecked {
     ($($peripheral:ident),*) => {
         $(
@@ -151,6 +193,7 @@ macro_rules! borrow_unchecked {
     }
 }
 
+#[cfg(any(feature = "atsam4e", feature = "atsam4n", feature = "atsam4s"))]
 borrow_unchecked!(TC0);
 
 #[cfg(any(feature = "atsam4e_e", feature = "atsam4n_c", feature = "atsam4s_c"))]
