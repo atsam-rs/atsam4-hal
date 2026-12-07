@@ -31,6 +31,20 @@ device and optional-feature combinations. The
 with `atsam4s8b`, `atsam4sd32c`, `atsam4e16c`, and `atsam4e16e`. The hardware
 column names the MCUs used in the board runs below.
 
+## Experimental SAM4L support
+
+The `atsam4l-hal` companion crate in [`sam4l/`](sam4l/Cargo.toml) targets
+the 100-pin ATSAM4LC8C on the SAM4L8 Xplained Pro. **Untested on hardware.**
+CI cross-builds the HAL for `thumbv7em-none-eabi`.
+
+The crate starts a 12 MHz crystal from reset, drives PC07 as a digital
+output, and provides polled USART1 on PC26/PC27. The LED and serial echo
+example, along with build and flashing instructions, lives in
+[`sam_xplained/sam4l8_xplained_pro`](https://github.com/atsam-rs/sam_xplained/tree/sam4l8-xplained-pro/sam4l8_xplained_pro).
+Other SAM4LC and SAM4LS devices and peripherals outside this bring-up
+scope remain unimplemented. The support tables below describe SAM4E,
+SAM4N, and SAM4S.
+
 ## HAL driver support
 
 All three families have drivers for clocks, CHIPID, GPIO, delay, watchdog,
