@@ -48,7 +48,7 @@ jobs:
         run: cargo check --target thumbv7em-none-eabi --no-default-features --features ${{ matrix.mcu }},usb
 
   sam4l:
-    name: SAM4LC8C bring-up
+    name: SAM4LC8C HAL
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v3
@@ -57,8 +57,8 @@ jobs:
           targets: thumbv7em-none-eabi
           components: clippy, rustfmt
       - run: cargo fmt --manifest-path sam4l/Cargo.toml --check
-      - run: cargo clippy --manifest-path sam4l/Cargo.toml --target thumbv7em-none-eabi --lib --features sam4l8-xplained-pro --example sam4l8_xplained_pro -- -D warnings
-      - run: cargo build --manifest-path sam4l/Cargo.toml --target thumbv7em-none-eabi --features sam4l8-xplained-pro --example sam4l8_xplained_pro
+      - run: cargo clippy --manifest-path sam4l/Cargo.toml --target thumbv7em-none-eabi --lib --features rt -- -D warnings
+      - run: cargo build --manifest-path sam4l/Cargo.toml --target thumbv7em-none-eabi --lib
 
   embassy-usb:
     name: Embassy USB
