@@ -3,7 +3,7 @@
 use core::{
     hint::spin_loop,
     ptr::write_volatile,
-    sync::atomic::{compiler_fence, Ordering},
+    sync::atomic::{Ordering, compiler_fence},
 };
 
 use crate::{

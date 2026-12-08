@@ -12,7 +12,7 @@ use core::{
 };
 
 use cortex_m::{
-    interrupt::{free, CriticalSection, Mutex},
+    interrupt::{CriticalSection, Mutex, free},
     peripheral::NVIC,
 };
 use driver::{
@@ -20,14 +20,14 @@ use driver::{
     Event, Unsupported,
 };
 pub use embassy_usb_driver as driver;
-use usb_device::{bus::UsbBus, endpoint::EndpointType as LegacyType, UsbDirection, UsbError};
+use usb_device::{UsbDirection, UsbError, bus::UsbBus, endpoint::EndpointType as LegacyType};
 
-use super::{bus::NUM_ENDPOINTS, UdpBus};
+use super::{UdpBus, bus::NUM_ENDPOINTS};
 use crate::{
-    clock::{get_master_clock_frequency, Disabled, UdpClock},
+    BorrowUnchecked,
+    clock::{Disabled, UdpClock, get_master_clock_frequency},
     gpio::{Pb10, Pb11, SysFn},
     pac::{Interrupt, UDP},
-    BorrowUnchecked,
 };
 
 const EP_MASK: u32 = (1 << NUM_ENDPOINTS) - 1;
@@ -200,10 +200,10 @@ impl<'d> Driver<'d> {
         if max_packet_size == 0 || max_packet_size > 64 {
             return Err(EndpointAllocError);
         }
-        if let Some(addr) = ep_addr {
-            if addr.index() >= NUM_ENDPOINTS || addr.direction() != direction {
-                return Err(EndpointAllocError);
-            }
+        if let Some(addr) = ep_addr
+            && (addr.index() >= NUM_ENDPOINTS || addr.direction() != direction)
+        {
+            return Err(EndpointAllocError);
         }
         let dir = legacy_direction(direction);
         let addr = ep_addr.map(legacy_address);

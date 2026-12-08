@@ -6,11 +6,11 @@ use core::{
     task::{Poll, Waker},
 };
 use cortex_m::{
-    interrupt::{free, Mutex},
+    interrupt::{Mutex, free},
     peripheral::NVIC,
 };
 
-use super::{Error, Twi, NACK, RXRDY, TXRDY};
+use super::{Error, NACK, RXRDY, TXRDY, Twi};
 use crate::pac::{Interrupt, TWI0, TWI1};
 
 const SVREAD: u32 = 1 << 3;

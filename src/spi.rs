@@ -3,12 +3,12 @@
 #[cfg(feature = "spi-async")]
 pub mod asynchronous;
 
-use crate::clock::{get_master_clock_frequency, Enabled, SpiClock};
+use crate::clock::{Enabled, SpiClock, get_master_clock_frequency};
 use crate::gpio::{Pa12, Pa13, Pa14, PfA};
 use crate::pac::SPI;
 use crate::pdc::*;
 use core::marker::PhantomData;
-use core::sync::atomic::{compiler_fence, Ordering};
+use core::sync::atomic::{Ordering, compiler_fence};
 use embedded_dma::{ReadBuffer, WriteBuffer};
 use paste::paste;
 

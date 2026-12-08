@@ -130,7 +130,7 @@ const FLASH_PARAMS: FlashParameters = FlashParameters {
 // complete command-and-poll sequence in SRAM, including in debug builds.
 #[cfg(target_arch = "arm")]
 #[inline(never)]
-#[link_section = ".data.ramfunc"]
+#[unsafe(link_section = ".data.ramfunc")]
 unsafe fn efc_perform_fcr(efc: *const u32, command: u32) -> u32 {
     let status: u32;
     unsafe {
@@ -160,7 +160,7 @@ unsafe fn efc_perform_fcr(_efc: *const u32, _command: u32) -> u32 {
 // other than the requested words.
 #[cfg(target_arch = "arm")]
 #[inline(never)]
-#[link_section = ".data.ramfunc"]
+#[unsafe(link_section = ".data.ramfunc")]
 unsafe fn efc_read_words(
     efc: *const u32,
     start_command: u32,

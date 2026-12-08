@@ -1,7 +1,7 @@
 //! Delays
 
-use cortex_m::peripheral::syst::SystClkSource;
 use cortex_m::peripheral::SYST;
+use cortex_m::peripheral::syst::SystClkSource;
 use fugit::HertzU32 as Hertz;
 pub use hal::blocking::delay::{DelayMs, DelayUs};
 

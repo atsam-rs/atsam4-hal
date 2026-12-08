@@ -2,8 +2,8 @@
 pub mod capture;
 #[cfg(feature = "atsam4s")]
 pub mod quadrature;
-use crate::hal::timer::{CountDown, Periodic};
 use crate::BorrowUnchecked;
+use crate::hal::timer::{CountDown, Periodic};
 use core::marker::PhantomData;
 use core::ptr::addr_of_mut;
 use cortex_m::{interrupt, peripheral::DWT};

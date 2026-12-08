@@ -2,6 +2,8 @@
 
 Rust hardware abstraction layer for Microchip/Atmel ATSAM4 microcontrollers. See the [changelog](CHANGELOG.md) for release notes and EEFC migration details.
 
+Version 0.6.0 uses the Rust 2024 edition and requires Rust 1.88 or later.
+
 [![Build Status](https://github.com/atsam-rs/atsam4-hal/workflows/Rust/badge.svg)](https://github.com/atsam-rs/atsam4-hal/actions)
 [![Docs](https://docs.rs/atsam4-hal/badge.svg)](https://docs.rs/atsam4-hal/latest/)
 [![Crates.io](https://img.shields.io/crates/v/atsam4-hal.svg)](https://crates.io/crates/atsam4-hal)

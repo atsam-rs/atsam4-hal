@@ -3,7 +3,7 @@
 use core::{
     cell::UnsafeCell,
     ptr::{self, read_volatile, write_volatile},
-    sync::atomic::{compiler_fence, Ordering},
+    sync::atomic::{Ordering, compiler_fence},
 };
 
 use crate::{

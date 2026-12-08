@@ -6,7 +6,7 @@ use crate::{
 };
 use core::{
     cell::UnsafeCell,
-    sync::atomic::{compiler_fence, Ordering},
+    sync::atomic::{Ordering, compiler_fence},
 };
 
 #[derive(Clone, Copy, Debug)]

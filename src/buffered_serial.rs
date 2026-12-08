@@ -11,7 +11,7 @@ use core::{
 };
 
 use cortex_m::{
-    interrupt::{free, Mutex},
+    interrupt::{Mutex, free},
     peripheral::NVIC,
 };
 use embedded_io_async::{ErrorKind, ErrorType, Read, Write};
@@ -130,12 +130,11 @@ impl State {
         }
         // A hardware overrun loses a preceding byte. The current byte can
         // still be read if its framing and parity are valid.
-        if status & (FRAME | PARE) == 0 {
-            if let Some(byte) = byte {
-                if !self.rx.push(byte) {
-                    self.error.get_or_insert(Error::Overrun);
-                }
-            }
+        if status & (FRAME | PARE) == 0
+            && let Some(byte) = byte
+            && !self.rx.push(byte)
+        {
+            self.error.get_or_insert(Error::Overrun);
         }
     }
 }

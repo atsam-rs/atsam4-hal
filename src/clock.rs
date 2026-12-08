@@ -1,6 +1,6 @@
 #![allow(clippy::upper_case_acronyms)]
 
-use crate::pac::{pmc, PMC, SUPC};
+use crate::pac::{PMC, SUPC, pmc};
 
 #[cfg(any(feature = "atsam4e", feature = "atsam4n"))]
 use crate::pac::EFC;
