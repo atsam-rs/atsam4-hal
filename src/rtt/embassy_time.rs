@@ -8,7 +8,7 @@
 use core::{cell::RefCell, task::Waker};
 
 use cortex_m::{
-    interrupt::{free, Mutex},
+    interrupt::{Mutex, free},
     peripheral::NVIC,
 };
 use embassy_time_driver::Driver;
@@ -108,10 +108,10 @@ impl Driver for TimeDriver {
     fn schedule_wake(&self, at: u64, waker: &Waker) {
         free(|cs| {
             let mut queue = self.queue.borrow(cs).borrow_mut();
-            if queue.schedule_wake(at, waker) {
-                if let Some(state) = self.state.borrow(cs).borrow_mut().as_mut() {
-                    state.schedule(&mut queue);
-                }
+            if queue.schedule_wake(at, waker)
+                && let Some(state) = self.state.borrow(cs).borrow_mut().as_mut()
+            {
+                state.schedule(&mut queue);
             }
         });
     }

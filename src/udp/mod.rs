@@ -16,8 +16,8 @@ pub mod embassy;
 mod endpoint;
 pub use self::endpoint::Endpoint;
 
-use crate::pac::UDP;
 use crate::BorrowUnchecked;
+use crate::pac::UDP;
 
 /// Retrieve current frame number (updated on SOF_EOP)
 pub fn frm_num() -> u16 {

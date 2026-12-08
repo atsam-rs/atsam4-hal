@@ -1,13 +1,13 @@
+use crate::BorrowUnchecked;
+use crate::pac::UDP;
 use crate::pac::udp::csr;
 use crate::pac::udp::csr::EPTYPE_A;
-use crate::pac::UDP;
 use crate::udp::frm_num;
-use crate::BorrowUnchecked;
 use paste::paste;
 use usb_device::{
+    UsbDirection,
     bus::PollResult,
     endpoint::{EndpointAddress, EndpointType},
-    UsbDirection,
 };
 
 /// Needed to support ping-pong buffers

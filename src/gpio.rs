@@ -2,33 +2,33 @@
 use {
     core::convert::Infallible,
     core::marker::PhantomData,
-    hal::digital::v2::{toggleable, InputPin, IoPin, OutputPin, PinState, StatefulOutputPin},
+    hal::digital::v2::{InputPin, IoPin, OutputPin, PinState, StatefulOutputPin, toggleable},
     paste::paste,
 };
 
 #[cfg(feature = "atsam4e")]
 use {
     crate::clock::PioDClock,
-    crate::pac::{piod, PIOD},
+    crate::pac::{PIOD, piod},
 };
 
 #[cfg(feature = "atsam4e_e")]
 use {
     crate::clock::{PioCClock, PioEClock},
-    crate::pac::{pioc, pioe, PIOC, PIOE},
+    crate::pac::{PIOC, PIOE, pioc, pioe},
 };
 
 #[cfg(any(feature = "atsam4e", feature = "atsam4n", feature = "atsam4s"))]
 use {
     crate::clock::{Enabled, PioAClock, PioBClock},
     crate::pac::MATRIX,
-    crate::pac::{pioa, piob, PIOA, PIOB},
+    crate::pac::{PIOA, PIOB, pioa, piob},
 };
 
 #[cfg(any(feature = "atsam4n_c", feature = "atsam4s_c"))]
 use {
     crate::clock::PioCClock,
-    crate::pac::{pioc, PIOC},
+    crate::pac::{PIOC, pioc},
 };
 
 /// The GpioExt trait allows splitting the PORT hardware into

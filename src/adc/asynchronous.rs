@@ -4,17 +4,17 @@ use core::{
     cell::{RefCell, UnsafeCell},
     future::poll_fn,
     ptr,
-    sync::atomic::{compiler_fence, Ordering},
+    sync::atomic::{Ordering, compiler_fence},
     task::{Poll, Waker},
 };
 
 use cortex_m::{
-    interrupt::{free, Mutex},
+    interrupt::{Mutex, free},
     peripheral::NVIC,
 };
 
 use super::Adc;
-use crate::pac::{Interrupt, ADC};
+use crate::pac::{ADC, Interrupt};
 
 const MAX_CHANNELS: usize = 16;
 const GOVRE: u32 = 1 << 25;

@@ -4,19 +4,19 @@ use core::{
     cell::{RefCell, UnsafeCell},
     future::poll_fn,
     ptr,
-    sync::atomic::{compiler_fence, Ordering},
+    sync::atomic::{Ordering, compiler_fence},
     task::{Poll, Waker},
 };
 use cortex_m::{
-    interrupt::{free, Mutex},
+    interrupt::{Mutex, free},
     peripheral::NVIC,
 };
 
 use super::{
-    Block, Error, Hsmci, BUSY_RESPONSE, COMMAND_ERRORS, COMMAND_READY, DATA_ERRORS, DATA_READ,
-    DATA_START, NOT_BUSY, SHORT_RESPONSE, TRANSFER_DONE,
+    BUSY_RESPONSE, Block, COMMAND_ERRORS, COMMAND_READY, DATA_ERRORS, DATA_READ, DATA_START, Error,
+    Hsmci, NOT_BUSY, SHORT_RESPONSE, TRANSFER_DONE,
 };
-use crate::pac::{Interrupt, HSMCI};
+use crate::pac::{HSMCI, Interrupt};
 
 /// Maximum number of blocks per hardware command. Larger I/O is batched.
 pub const BLOCKS_PER_TRANSFER: usize = 4;

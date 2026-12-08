@@ -4,7 +4,7 @@
 use {
     crate::clock::{Enabled, SmcClock},
     crate::gpio::*,
-    crate::pac::{smc, SMC},
+    crate::pac::{SMC, smc},
     core::marker::PhantomData,
     paste::paste,
 };

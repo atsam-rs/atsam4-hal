@@ -3,9 +3,9 @@
 #[cfg(feature = "atsam4sd")]
 use super::EFC1;
 use super::{
-    disable_plla_clock, enable_fast_rc_oscillator, switch_to_fast_rc_oscillator,
-    wait_for_fast_rc_oscillator_to_stabilize, wait_for_main_clock_ready,
-    wait_for_master_clock_ready, wait_for_plla_lock, ClockController, EFC0,
+    ClockController, EFC0, disable_plla_clock, enable_fast_rc_oscillator,
+    switch_to_fast_rc_oscillator, wait_for_fast_rc_oscillator_to_stabilize,
+    wait_for_main_clock_ready, wait_for_master_clock_ready, wait_for_plla_lock,
 };
 use cortex_m::{asm, interrupt};
 

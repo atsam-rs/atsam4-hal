@@ -14,14 +14,14 @@ use core::{
 };
 
 use cortex_m::{
-    interrupt::{free, Mutex},
+    interrupt::{Mutex, free},
     peripheral::NVIC,
 };
 use embedded_hal_async::i2c::I2c;
 
 use super::{
-    instance, transfer_error, Error, Operation, Transaction, Twi, ARBLST, NACK, OVRE, RXRDY, START,
-    STOP, TXCOMP, TXRDY,
+    ARBLST, Error, NACK, OVRE, Operation, RXRDY, START, STOP, TXCOMP, TXRDY, Transaction, Twi,
+    instance, transfer_error,
 };
 use crate::pac::{Interrupt, TWI0, TWI1};
 
@@ -341,11 +341,7 @@ impl<T: PdcInstance, P> AsyncTwi<T, P> {
 
 fn rx_dma_len(total: usize) -> usize {
     let prefix = total.saturating_sub(2);
-    if prefix <= BUFFER_LEN {
-        prefix
-    } else {
-        0
-    }
+    if prefix <= BUFFER_LEN { prefix } else { 0 }
 }
 
 struct ActiveTransfer<'a, T: PdcInstance, P>(&'a mut AsyncTwi<T, P>);

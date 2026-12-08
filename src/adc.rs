@@ -24,7 +24,7 @@ use crate::hal::adc::{Channel, OneShot};
 use crate::pac::ADC;
 use crate::pdc::*;
 use core::marker::PhantomData;
-use core::sync::atomic::{compiler_fence, Ordering};
+use core::sync::atomic::{Ordering, compiler_fence};
 use cortex_m::singleton;
 use embedded_dma::WriteBuffer;
 use fugit::RateExtU32;

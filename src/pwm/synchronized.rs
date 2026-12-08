@@ -1,6 +1,6 @@
 //! Synchronized PWM duty updates and fault protection on SAM4S.
 
-use core::sync::atomic::{compiler_fence, Ordering};
+use core::sync::atomic::{Ordering, compiler_fence};
 
 use super::Pwm;
 

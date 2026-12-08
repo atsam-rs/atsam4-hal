@@ -20,14 +20,14 @@ pub extern crate embedded_hal as hal;
 pub extern crate embedded_hal_1 as hal_1;
 pub use hal::digital::v2::*;
 
-#[cfg(feature = "atsam4e16c")]
-pub use atsam4e16c_pac as pac;
-#[cfg(feature = "atsam4e16e")]
-pub use atsam4e16e_pac as pac;
 #[cfg(feature = "atsam4e8c")]
 pub use atsam4e8c_pac as pac;
 #[cfg(feature = "atsam4e8e")]
 pub use atsam4e8e_pac as pac;
+#[cfg(feature = "atsam4e16c")]
+pub use atsam4e16c_pac as pac;
+#[cfg(feature = "atsam4e16e")]
+pub use atsam4e16e_pac as pac;
 
 #[cfg(all(
     feature = "atsam4lc8c",
@@ -51,21 +51,17 @@ mod sam4l;
 ))]
 pub use sam4l::{clock, gpio, serial};
 
-#[cfg(feature = "atsam4n16b")]
-pub use atsam4n16b_pac as pac;
-#[cfg(feature = "atsam4n16c")]
-pub use atsam4n16c_pac as pac;
 #[cfg(feature = "atsam4n8a")]
 pub use atsam4n8a_pac as pac;
 #[cfg(feature = "atsam4n8b")]
 pub use atsam4n8b_pac as pac;
 #[cfg(feature = "atsam4n8c")]
 pub use atsam4n8c_pac as pac;
+#[cfg(feature = "atsam4n16b")]
+pub use atsam4n16b_pac as pac;
+#[cfg(feature = "atsam4n16c")]
+pub use atsam4n16c_pac as pac;
 
-#[cfg(feature = "atsam4s16b")]
-pub use atsam4s16b_pac as pac;
-#[cfg(feature = "atsam4s16c")]
-pub use atsam4s16c_pac as pac;
 #[cfg(feature = "atsam4s2a")]
 pub use atsam4s2a_pac as pac;
 #[cfg(feature = "atsam4s2b")]
@@ -82,6 +78,10 @@ pub use atsam4s4c_pac as pac;
 pub use atsam4s8b_pac as pac;
 #[cfg(feature = "atsam4s8c")]
 pub use atsam4s8c_pac as pac;
+#[cfg(feature = "atsam4s16b")]
+pub use atsam4s16b_pac as pac;
+#[cfg(feature = "atsam4s16c")]
+pub use atsam4s16c_pac as pac;
 #[cfg(feature = "atsam4sa16b")]
 pub use atsam4sa16b_pac as pac;
 #[cfg(feature = "atsam4sa16c")]

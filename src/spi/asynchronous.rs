@@ -7,12 +7,12 @@ use core::{
     cell::{RefCell, UnsafeCell},
     future::poll_fn,
     ptr,
-    sync::atomic::{compiler_fence, Ordering},
+    sync::atomic::{Ordering, compiler_fence},
     task::{Poll, Waker},
 };
 
 use cortex_m::{
-    interrupt::{free, Mutex},
+    interrupt::{Mutex, free},
     peripheral::NVIC,
 };
 use embedded_hal_async::spi::{ErrorType, SpiBus};

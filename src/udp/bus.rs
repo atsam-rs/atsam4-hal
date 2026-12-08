@@ -1,15 +1,15 @@
+use crate::BorrowUnchecked;
 use crate::clock::{Disabled, UdpClock};
 use crate::gpio::{Pb10, Pb11, SysFn};
 use crate::pac::{PMC, UDP};
-use crate::udp::{frm_num, Endpoint};
-use crate::BorrowUnchecked;
+use crate::udp::{Endpoint, frm_num};
 use core::cell::RefCell;
 use core::marker::PhantomData;
 use cortex_m::interrupt::Mutex;
 use usb_device::{
+    UsbDirection,
     bus::{PollResult, UsbBus},
     endpoint::{EndpointAddress, EndpointType},
-    UsbDirection,
 };
 
 #[cfg(feature = "atsam4s")]

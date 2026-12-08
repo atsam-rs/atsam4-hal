@@ -3,7 +3,7 @@ extern crate nb;
 // device crate
 use {
     crate::clock::{Enabled, Uart0Clock, Uart1Clock},
-    crate::gpio::{Pa10, Pa9, PfA},
+    crate::gpio::{Pa9, Pa10, PfA},
     crate::pac::{UART0, UART1},
     core::marker::PhantomData,
     hal::{serial::Read, serial::Write},

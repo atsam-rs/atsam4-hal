@@ -4,9 +4,9 @@ use crate::{
     clock::{DaccClock, Enabled},
     gpio::{ExFn, Pb13, Pb14},
     pac::DACC,
-    pdc::{Transfer, TransferPayload, TxDma, R},
+    pdc::{R, Transfer, TransferPayload, TxDma},
 };
-use core::sync::atomic::{compiler_fence, Ordering};
+use core::sync::atomic::{Ordering, compiler_fence};
 use embedded_dma::ReadBuffer;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

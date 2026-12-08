@@ -3,7 +3,7 @@
 //! Common interface to use with PDC enabled peripherals
 
 use core::marker::PhantomData;
-use core::sync::atomic::{self, compiler_fence, Ordering};
+use core::sync::atomic::{self, Ordering, compiler_fence};
 use core::{mem, ptr};
 use embedded_dma::{ReadBuffer, WriteBuffer};
 
