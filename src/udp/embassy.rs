@@ -8,6 +8,7 @@ use core::{
     cell::RefCell,
     future::poll_fn,
     marker::PhantomData,
+    sync::atomic::{AtomicBool, Ordering},
     task::{Poll, Waker},
 };
 
@@ -35,7 +36,9 @@ const SUSPEND: u32 = 1 << 8;
 const RESUME: u32 = (1 << 9) | (1 << 10) | (1 << 13);
 const SOF: u32 = 1 << 11;
 const RESET: u32 = 1 << 12;
-const BUS_EVENTS: u32 = SUSPEND | RESUME | RESET;
+// Fresh SOF traffic also indicates that the host has resumed.
+const RESUME_EVENTS: u32 = RESUME | SOF;
+const BUS_EVENTS: u32 = SUSPEND | RESUME_EVENTS | RESET;
 const BUS_WAITER: usize = NUM_ENDPOINTS;
 const TX_COMPLETE: u32 = 1 << 0;
 const OUT_BANK_0: u32 = 1 << 1;
@@ -47,6 +50,8 @@ const OUT_BANK_1: u32 = 1 << 6;
 const DIR_IN: u32 = 1 << 7;
 const ENABLED: u32 = 1 << 15;
 const CSR_STATUS: u32 = TX_COMPLETE | OUT_BANK_0 | SETUP | STALL_SENT | OUT_BANK_1;
+
+static SUSPENDED: AtomicBool = AtomicBool::new(false);
 
 static WAITERS: Mutex<RefCell<[Option<Waker>; NUM_ENDPOINTS + 1]>> =
     Mutex::new(RefCell::new([const { None }; NUM_ENDPOINTS + 1]));
@@ -73,7 +78,7 @@ fn wait<T>(
                 if waker.as_ref().is_none_or(|old| !old.will_wake(cx.waker())) {
                     *waker = Some(cx.waker().clone());
                 }
-                if interrupts != 0 {
+                if interrupts != 0 && (slot == BUS_WAITER || !SUSPENDED.load(Ordering::Relaxed)) {
                     mask(udp, interrupts, true);
                 }
             }
@@ -105,18 +110,23 @@ fn update_csr(udp: &UDP, index: usize, set: u32, clear: u32) {
     while csr.read().bits() & (set | clear) != set {}
 }
 
+fn active_interrupts(status: u32, enabled: u32) -> u32 {
+    // ENDBUSRES is delivered regardless of the interrupt mask.
+    status & (enabled | RESET)
+}
+
 /// Dispatch the UDP interrupt. Call only from the UDP interrupt handler
 /// installed by the application when using this driver.
 pub fn on_interrupt() {
     free(|cs| {
         UDP::borrow_unchecked(|udp| {
-            let active = udp.isr.read().bits() & udp.imr.read().bits();
+            let active = active_interrupts(udp.isr.read().bits(), udp.imr.read().bits());
             // ENDBUSRES is not maskable at the peripheral. Bus::poll clears it
             // and then re-enables the NVIC interrupt.
             if active & RESET != 0 {
                 NVIC::mask(Interrupt::UDP);
             }
-            mask(udp, active & (EP_MASK | SUSPEND | RESUME), false);
+            mask(udp, active & (EP_MASK | SUSPEND | RESUME_EVENTS), false);
             if active & BUS_EVENTS != 0 {
                 for slot in 0..=BUS_WAITER {
                     wake(cs, slot);
@@ -302,7 +312,6 @@ impl<'d> driver::Driver<'d> for Driver<'d> {
                 state: self.state,
                 power_detected: false,
                 enabled: false,
-                suspended: false,
             },
             ControlPipe {
                 max_packet_size: control_max_packet_size,
@@ -317,7 +326,6 @@ pub struct Bus<'d> {
     state: &'d State,
     power_detected: bool,
     enabled: bool,
-    suspended: bool,
 }
 
 impl Bus<'_> {
@@ -339,7 +347,7 @@ impl Bus<'_> {
             }
         });
         self.enabled = false;
-        self.suspended = false;
+        SUSPENDED.store(false, Ordering::Relaxed);
     }
 }
 
@@ -381,7 +389,8 @@ impl driver::Bus for Bus<'_> {
             return Event::PowerDetected;
         }
         poll_fn(|cx| {
-            let interrupts = if self.suspended { RESUME } else { SUSPEND };
+            let suspended = SUSPENDED.load(Ordering::Relaxed);
+            let interrupts = if suspended { RESUME_EVENTS } else { SUSPEND };
             wait(
                 BUS_WAITER,
                 interrupts,
@@ -397,23 +406,31 @@ impl driver::Bus for Bus<'_> {
                         });
                         mask(udp, EP_MASK | SOF | RESUME, false);
                         mask(udp, SUSPEND, true);
-                        self.suspended = false;
+                        SUSPENDED.store(false, Ordering::Relaxed);
                         for slot in 0..BUS_WAITER {
                             wake(cs, slot);
                         }
                         unsafe { NVIC::unmask(Interrupt::UDP) };
                         return Poll::Ready(Event::Reset);
                     }
-                    if self.suspended && status & RESUME != 0 {
-                        clear(udp, RESUME);
-                        mask(udp, RESUME, false);
-                        self.suspended = false;
+                    if suspended && status & RESUME_EVENTS != 0 {
+                        clear(udp, RESUME_EVENTS | SUSPEND);
+                        mask(udp, RESUME_EVENTS, false);
+                        mask(udp, SUSPEND, true);
+                        SUSPENDED.store(false, Ordering::Relaxed);
+                        for slot in 0..BUS_WAITER {
+                            wake(cs, slot);
+                        }
                         return Poll::Ready(Event::Resume);
                     }
-                    if !self.suspended && status & SUSPEND != 0 {
-                        clear(udp, SUSPEND);
-                        mask(udp, SUSPEND, false);
-                        self.suspended = true;
+                    if !suspended && status & SUSPEND != 0 {
+                        SUSPENDED.store(true, Ordering::Relaxed);
+                        mask(udp, EP_MASK | SUSPEND, false);
+                        clear(udp, SUSPEND | RESUME_EVENTS);
+                        mask(udp, RESUME_EVENTS, true);
+                        for slot in 0..BUS_WAITER {
+                            wake(cs, slot);
+                        }
                         return Poll::Ready(Event::Suspend);
                     }
                     Poll::Pending
@@ -452,7 +469,25 @@ impl driver::Bus for Bus<'_> {
     }
 
     async fn remote_wakeup(&mut self) -> Result<(), Unsupported> {
-        Err(Unsupported)
+        if !SUSPENDED.load(Ordering::Relaxed) {
+            return Err(Unsupported);
+        }
+        // The application need not provide an Embassy timer. USB requires at
+        // least 5 ms in suspend before sending remote wakeup.
+        cortex_m::asm::delay((get_master_clock_frequency() / 200).raw());
+        free(|_| {
+            UDP::borrow_unchecked(|udp| {
+                if udp.isr.read().bits() & (RESET | RESUME_EVENTS) != 0 {
+                    return Err(Unsupported);
+                }
+                // Embassy calls this only after the host has enabled remote wakeup.
+                // UDP generates the resume pulse after an ESR rising edge.
+                udp.glb_stat
+                    .modify(|_, w| w.rmwupe().set_bit().esr().clear_bit());
+                udp.glb_stat.modify(|_, w| w.esr().set_bit());
+                Ok(())
+            })
+        })
     }
 }
 
@@ -494,7 +529,7 @@ fn wait_enabled(index: usize) -> impl core::future::Future<Output = ()> {
             index,
             0,
             |_, udp| {
-                if pipe_aborted(udp, index) {
+                if SUSPENDED.load(Ordering::Relaxed) || pipe_aborted(udp, index) {
                     Poll::Pending
                 } else {
                     Poll::Ready(())
@@ -548,6 +583,9 @@ impl driver::EndpointOut for OutEndpoint<'_> {
                 |cs, udp| {
                     if pipe_aborted(udp, index) {
                         return Poll::Ready(Err(EndpointError::Disabled));
+                    }
+                    if SUSPENDED.load(Ordering::Relaxed) {
+                        return Poll::Pending;
                     }
                     acknowledge_stall(udp, index);
                     match self
@@ -619,7 +657,10 @@ fn acknowledge_stall(udp: &UDP, index: usize) {
 
 fn transfer_aborted(udp: &UDP, index: usize) -> bool {
     let csr = udp.csr()[index].read().bits();
-    pipe_aborted(udp, index) || csr & FORCE_STALL != 0 || (index == 0 && csr & SETUP != 0)
+    SUSPENDED.load(Ordering::Relaxed)
+        || pipe_aborted(udp, index)
+        || csr & FORCE_STALL != 0
+        || (index == 0 && csr & SETUP != 0)
 }
 
 async fn write_packet(index: usize, buf: &[u8]) -> Result<(), EndpointError> {
@@ -704,7 +745,7 @@ impl driver::ControlPipe for ControlPipe<'_> {
                 1,
                 |_, udp| {
                     let csr = udp.csr()[0].read().bits();
-                    if pipe_aborted(udp, 0) {
+                    if SUSPENDED.load(Ordering::Relaxed) || pipe_aborted(udp, 0) {
                         return Poll::Pending;
                     }
                     if csr & SETUP == 0 {
@@ -799,5 +840,28 @@ impl driver::ControlPipe for ControlPipe<'_> {
                 })
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reset_interrupt_remains_active_when_endpoint_masks_have_reset() {
+        assert_eq!(active_interrupts(RESET | SUSPEND | 1, 0), RESET);
+        assert_eq!(
+            active_interrupts(RESET | SUSPEND | 1, SUSPEND),
+            RESET | SUSPEND
+        );
+    }
+
+    #[test]
+    fn resume_interrupts_are_only_active_when_enabled() {
+        assert_eq!(active_interrupts(RESUME | SOF | 1, 1), 1);
+        assert_eq!(
+            active_interrupts(RESUME | SOF | 1, RESUME_EVENTS),
+            RESUME | SOF
+        );
     }
 }
