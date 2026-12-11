@@ -482,9 +482,11 @@ impl driver::Bus for Bus<'_> {
                 }
                 // Embassy calls this only after the host has enabled remote wakeup.
                 // UDP generates the resume pulse after an ESR rising edge.
+                // Clear the trigger again, as the ASF UDP driver does.
                 udp.glb_stat
                     .modify(|_, w| w.rmwupe().set_bit().esr().clear_bit());
                 udp.glb_stat.modify(|_, w| w.esr().set_bit());
+                udp.glb_stat.modify(|_, w| w.esr().clear_bit());
                 Ok(())
             })
         })
